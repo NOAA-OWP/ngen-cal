@@ -17,9 +17,9 @@ from .utils import general_w_defaults
 @pytest.mark.swarm
 def test_pyswarms_canary() -> None:
     """
-        Test pyswarms can run a trivial global-best PSO optimization
+        Test the pyswarms import helper returns a module that can run a trivial global-best PSO optimization
     """
-    import pyswarms
+    ps = _import_pyswarms()
 
     np.random.seed(42)
     dimensions = 2
@@ -30,13 +30,13 @@ def test_pyswarms_canary() -> None:
     def sum_of_squares(x: np.ndarray) -> np.ndarray:
         return np.sum(x**2, axis=1)
 
-    optimizer = pyswarms.single.GlobalBestPSO(
+    optimizer = ps.single.GlobalBestPSO(
         n_particles=5,
         dimensions=dimensions,
         options={'c1': 0.5, 'c2': 0.3, 'w': 0.9},
         bounds=(lower, upper),
     )
-    cost, pos = optimizer.optimize(sum_of_squares, iters=5, verbose=False)
+    cost, pos = optimizer.optimize(sum_of_squares, iters=5, n_processes=None, verbose=False)
 
     assert np.isfinite(cost)
     assert pos.shape == (dimensions,)
@@ -55,15 +55,6 @@ def test_import_pyswarms_missing_raises_helpful_error(monkeypatch) -> None:
 
     assert "ngen.cal[swarm]" in str(excinfo.value)
     assert isinstance(excinfo.value.__cause__, ImportError)
-
-@pytest.mark.swarm
-def test_import_pyswarms_returns_module() -> None:
-    """
-        Test the pyswarms import helper returns the pyswarms module when it is installed
-    """
-    ps = _import_pyswarms()
-
-    assert hasattr(ps.single, 'GlobalBestPSO')
 
 
 class _StandInAgent:
