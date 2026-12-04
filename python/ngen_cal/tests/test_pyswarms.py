@@ -1,5 +1,9 @@
+import sys
+
 import pytest
 import numpy as np
+
+from ngen.cal.search import _import_pyswarms
 
 """
     Test suite for the optional pyswarms dependency (the `swarm` extra)
@@ -33,3 +37,25 @@ def test_pyswarms_canary() -> None:
     assert pos.shape == (dimensions,)
     assert np.all(pos >= lower)
     assert np.all(pos <= upper)
+
+
+def test_import_pyswarms_missing_raises_helpful_error(monkeypatch) -> None:
+    """
+        Test the pyswarms import helper raises a helpful, chained ImportError when pyswarms is absent
+    """
+    monkeypatch.setitem(sys.modules, 'pyswarms', None)
+
+    with pytest.raises(ImportError) as excinfo:
+        _import_pyswarms()
+
+    assert "ngen.cal[swarm]" in str(excinfo.value)
+    assert isinstance(excinfo.value.__cause__, ImportError)
+
+@pytest.mark.swarm
+def test_import_pyswarms_returns_module() -> None:
+    """
+        Test the pyswarms import helper returns the pyswarms module when it is installed
+    """
+    ps = _import_pyswarms()
+
+    assert hasattr(ps.single, 'GlobalBestPSO')

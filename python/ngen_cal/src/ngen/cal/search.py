@@ -229,6 +229,26 @@ def cost_func( calibration_object: Adjustable, agents: Agent, pool, params):
 
     return costs
 
+def _import_pyswarms():
+    """Lazily import and return the optional `pyswarms` module.
+
+    `pyswarms` is an optional dependency of ngen.cal, provided by the `swarm` extra.
+
+    Returns:
+        module: the `pyswarms` module
+
+    Raises:
+        ImportError: if `pyswarms` cannot be imported; chained from the original error
+    """
+    try:
+        import pyswarms
+    except ImportError as e:
+        raise ImportError(
+            "The PSO algorithm requires the optional 'pyswarms' package. "
+            "Install it with: pip install 'ngen.cal[swarm]'"
+        ) from e
+    return pyswarms
+
 def pso_search(start_iteration: int, iterations: int,  agent):
     """_summary_
 
