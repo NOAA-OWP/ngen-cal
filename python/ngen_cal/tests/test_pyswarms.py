@@ -1,13 +1,19 @@
+import importlib
 import sys
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 import pytest
 import numpy as np
 
 from ngen.cal.configuration import General
-from ngen.cal.search import _import_pyswarms
+from ngen.cal.search import _import_pyswarms, dds
 
 from .utils import general_w_defaults
+
+if TYPE_CHECKING:
+    from ngen.cal.calibration_cathment import CalibrationCatchment
+    from ngen.cal.agent import Agent
 
 """
     Test suite for the optional pyswarms dependency (the `swarm` extra)
@@ -148,3 +154,31 @@ def test_main_dds_missing_pyswarms_skips_check(monkeypatch, tmp_path) -> None:
 
     with pytest.raises(_ModelSentinel):
         cli.main(general, {})
+
+
+def test_modules_import_without_pyswarms(monkeypatch) -> None:
+    """
+        Test the search and CLI modules can be freshly imported when pyswarms is absent
+    """
+    import ngen.cal
+
+    monkeypatch.setitem(sys.modules, 'pyswarms', None)
+    for name in ('search', '__main__'):
+        # Restore both the sys.modules entry and the parent package attribute after the test
+        monkeypatch.delitem(sys.modules, f'ngen.cal.{name}', raising=False)
+        monkeypatch.setattr(ngen.cal, name, getattr(ngen.cal, name, None), raising=False)
+
+    importlib.import_module('ngen.cal.search')
+    importlib.import_module('ngen.cal.__main__')
+
+
+@pytest.mark.usefixtures("catchment", "agent")
+def test_dds_without_pyswarms(monkeypatch, catchment: 'CalibrationCatchment', agent: 'Agent') -> None:
+    """
+        Test the DDS search path runs when pyswarms is absent
+    """
+    monkeypatch.setitem(sys.modules, 'pyswarms', None)
+
+    dds(1, 2, catchment, agent)
+    assert catchment.best_score == 0.0
+    assert catchment.best_params == '2'
