@@ -1,4 +1,4 @@
-import importlib
+import subprocess
 import sys
 from unittest.mock import MagicMock
 
@@ -151,17 +151,9 @@ def test_main_dds_missing_pyswarms_skips_check(monkeypatch, tmp_path) -> None:
         cli.main(general, {})
 
 
-def test_modules_import_without_pyswarms(monkeypatch) -> None:
+def test_cli_imports_without_pyswarms() -> None:
     """
-        Test the search and CLI modules can be freshly imported when pyswarms is absent
+        Test the CLI module and its whole import graph load in a fresh interpreter when pyswarms is absent
     """
-    import ngen.cal
-
-    monkeypatch.setitem(sys.modules, 'pyswarms', None)
-    for name in ('search', '__main__'):
-        # Restore both the sys.modules entry and the parent package attribute after the test
-        monkeypatch.delitem(sys.modules, f'ngen.cal.{name}', raising=False)
-        monkeypatch.setattr(ngen.cal, name, getattr(ngen.cal, name, None), raising=False)
-
-    importlib.import_module('ngen.cal.search')
-    importlib.import_module('ngen.cal.__main__')
+    code = "import sys; sys.modules['pyswarms'] = None; import ngen.cal.__main__"
+    subprocess.run([sys.executable, '-c', code], check=True)
