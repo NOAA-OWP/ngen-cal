@@ -31,6 +31,10 @@ dependencies = [
     "matplotlib",
     "hydrotools.metrics",
     "hydrotools.nwis_client",
+    # TODO: remove once hydrotools.nwis_client declares its `six` dependency.
+    # nwis_client imports `six` but only got it transitively via python-dateutil,
+    # which dropped `six` in 3.0.
+    "six",
     "pyarrow",
     "tables",
     "hypy @ git+https://github.com/noaa-owp/hypy@master#egg=hypy&subdirectory=python",
