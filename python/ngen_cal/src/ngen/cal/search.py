@@ -244,8 +244,9 @@ def _import_pyswarms():
         import pyswarms
     except ImportError as e:
         raise ImportError(
-            "The PSO algorithm requires the optional 'pyswarms' package. "
-            "Install it with: pip install 'ngen.cal[swarm]'"
+            "The PSO algorithm requires the optional 'pyswarms' package (the ngen.cal 'swarm' extra). "
+            "Install it with: pip install 'ngen.cal[swarm] @ "
+            "git+https://github.com/noaa-owp/ngen-cal@master#subdirectory=python/ngen_cal'"
         ) from e
     return pyswarms
 

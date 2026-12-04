@@ -61,6 +61,7 @@ def test_import_pyswarms_missing_raises_helpful_error(no_pyswarms) -> None:
         _import_pyswarms()
 
     assert "ngen.cal[swarm]" in str(excinfo.value)
+    assert "git+https://github.com/noaa-owp/ngen-cal" in str(excinfo.value)
     assert isinstance(excinfo.value.__cause__, ImportError)
 
 
