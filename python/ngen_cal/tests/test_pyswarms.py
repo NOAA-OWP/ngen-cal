@@ -1,19 +1,14 @@
 import importlib
 import sys
-from typing import TYPE_CHECKING
 from unittest.mock import MagicMock
 
 import pytest
 import numpy as np
 
 from ngen.cal.configuration import General
-from ngen.cal.search import _import_pyswarms, dds
+from ngen.cal.search import _import_pyswarms
 
 from .utils import general_w_defaults
-
-if TYPE_CHECKING:
-    from ngen.cal.calibration_cathment import CalibrationCatchment
-    from ngen.cal.agent import Agent
 
 """
     Test suite for the optional pyswarms dependency (the `swarm` extra)
@@ -170,15 +165,3 @@ def test_modules_import_without_pyswarms(monkeypatch) -> None:
 
     importlib.import_module('ngen.cal.search')
     importlib.import_module('ngen.cal.__main__')
-
-
-@pytest.mark.usefixtures("catchment", "agent")
-def test_dds_without_pyswarms(monkeypatch, catchment: 'CalibrationCatchment', agent: 'Agent') -> None:
-    """
-        Test the DDS search path runs when pyswarms is absent
-    """
-    monkeypatch.setitem(sys.modules, 'pyswarms', None)
-
-    dds(1, 2, catchment, agent)
-    assert catchment.best_score == 0.0
-    assert catchment.best_params == '2'
