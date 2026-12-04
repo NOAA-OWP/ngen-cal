@@ -14,6 +14,15 @@ from .utils import general_w_defaults
     Test suite for the optional pyswarms dependency (the `swarm` extra)
 """
 
+
+@pytest.fixture
+def no_pyswarms(monkeypatch) -> None:
+    """
+        Hide pyswarms so any import of it raises ImportError, even if it is installed
+    """
+    monkeypatch.setitem(sys.modules, 'pyswarms', None)
+
+
 @pytest.mark.swarm
 def test_pyswarms_canary() -> None:
     """
@@ -44,12 +53,10 @@ def test_pyswarms_canary() -> None:
     assert np.all(pos <= upper)
 
 
-def test_import_pyswarms_missing_raises_helpful_error(monkeypatch) -> None:
+def test_import_pyswarms_missing_raises_helpful_error(no_pyswarms) -> None:
     """
         Test the pyswarms import helper raises a helpful, chained ImportError when pyswarms is absent
     """
-    monkeypatch.setitem(sys.modules, 'pyswarms', None)
-
     with pytest.raises(ImportError) as excinfo:
         _import_pyswarms()
 
@@ -57,36 +64,23 @@ def test_import_pyswarms_missing_raises_helpful_error(monkeypatch) -> None:
     assert isinstance(excinfo.value.__cause__, ImportError)
 
 
-class _StandInAgent:
-    """
-        Minimal stand-in for an Agent that records any attempt at duplication
-    """
-    def __init__(self) -> None:
-        self.parameters = {'particles': 4, 'pool': 1}
-        self.duplicate_calls = 0
-
-    def duplicate(self) -> "_StandInAgent":
-        self.duplicate_calls += 1
-        return _StandInAgent()
-
-
-def test_pso_search_missing_pyswarms_fails_before_work(monkeypatch) -> None:
+def test_pso_search_missing_pyswarms_fails_before_work(monkeypatch, no_pyswarms) -> None:
     """
         Test pso_search raises the helpful ImportError before creating a pool or duplicating agents
     """
     import ngen.cal.search as search
 
-    monkeypatch.setitem(sys.modules, 'pyswarms', None)
-    pool_calls = []
-    monkeypatch.setattr(search.pool, 'Pool', lambda *args, **kwargs: pool_calls.append((args, kwargs)))
-    agent = _StandInAgent()
+    pool_mock = MagicMock()
+    monkeypatch.setattr(search.pool, 'Pool', pool_mock)
+    agent = MagicMock()
+    agent.parameters = {'particles': 4, 'pool': 1}
 
     with pytest.raises(ImportError) as excinfo:
         search.pso_search(0, 1, agent)
 
     assert "ngen.cal[swarm]" in str(excinfo.value)
-    assert pool_calls == []
-    assert agent.duplicate_calls == 0
+    pool_mock.assert_not_called()
+    agent.duplicate.assert_not_called()
 
 
 def _general_with_algorithm(algorithm: str, workdir) -> General:
@@ -101,14 +95,13 @@ def _general_with_algorithm(algorithm: str, workdir) -> General:
     return General(**conf)
 
 
-def test_main_pso_missing_pyswarms_fails_fast(monkeypatch, tmp_path) -> None:
+def test_main_pso_missing_pyswarms_fails_fast(monkeypatch, tmp_path, no_pyswarms) -> None:
     """
         Test the CLI main() raises the helpful ImportError for PSO before any model or plugin setup
     """
     import ngen.cal.__main__ as cli
 
     general = _general_with_algorithm("pso", tmp_path)
-    monkeypatch.setitem(sys.modules, 'pyswarms', None)
     model_mock = MagicMock()
     plugin_manager_mock = MagicMock()
     monkeypatch.setattr(cli, 'Model', model_mock)
@@ -128,14 +121,13 @@ class _ModelSentinel(Exception):
     """
 
 
-def test_main_dds_missing_pyswarms_skips_check(monkeypatch, tmp_path) -> None:
+def test_main_dds_missing_pyswarms_skips_check(monkeypatch, tmp_path, no_pyswarms) -> None:
     """
         Test the CLI main() does not require pyswarms when a non-PSO algorithm is selected
     """
     import ngen.cal.__main__ as cli
 
     general = _general_with_algorithm("dds", tmp_path)
-    monkeypatch.setitem(sys.modules, 'pyswarms', None)
     monkeypatch.setattr(cli, 'Model', MagicMock(side_effect=_ModelSentinel))
 
     with pytest.raises(_ModelSentinel):
