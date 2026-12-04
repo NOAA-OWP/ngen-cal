@@ -6,7 +6,7 @@ from os import chdir
 from pathlib import Path
 from ngen.cal.configuration import General, Model
 from ngen.cal.ngen import Ngen
-from ngen.cal.search import dds, dds_set, pso_search
+from ngen.cal.search import dds, dds_set, pso_search, _import_pyswarms
 from ngen.cal.strategy import Algorithm
 from ngen.cal.agent import Agent
 from ngen.cal._plugin_system import setup_plugin_manager
@@ -62,6 +62,10 @@ def main(general: General, model_conf: Mapping[str, Any]):
         random.seed(general.random_seed)
         import numpy as np
         np.random.seed(general.random_seed)
+
+    # fail fast if PSO is requested but the optional pyswarms dependency is missing
+    if general.strategy.algorithm == Algorithm.pso:
+        _import_pyswarms()
 
     # model scope plugins setup in constructor
     model = Model(model=model_conf)

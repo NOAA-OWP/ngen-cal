@@ -1,9 +1,13 @@
 import sys
+from unittest.mock import MagicMock
 
 import pytest
 import numpy as np
 
+from ngen.cal.configuration import General
 from ngen.cal.search import _import_pyswarms
+
+from .utils import general_w_defaults
 
 """
     Test suite for the optional pyswarms dependency (the `swarm` extra)
@@ -91,3 +95,56 @@ def test_pso_search_missing_pyswarms_fails_before_work(monkeypatch) -> None:
     assert "ngen.cal[swarm]" in str(excinfo.value)
     assert pool_calls == []
     assert agent.duplicate_calls == 0
+
+
+def _general_with_algorithm(algorithm: str, workdir) -> General:
+    """
+        Build a General configuration using the given search algorithm
+    """
+    conf = {
+        **general_w_defaults,
+        "strategy": {"type": "estimation", "algorithm": algorithm},
+        "workdir": workdir,
+    }
+    return General(**conf)
+
+
+def test_main_pso_missing_pyswarms_fails_fast(monkeypatch, tmp_path) -> None:
+    """
+        Test the CLI main() raises the helpful ImportError for PSO before any model or plugin setup
+    """
+    import ngen.cal.__main__ as cli
+
+    general = _general_with_algorithm("pso", tmp_path)
+    monkeypatch.setitem(sys.modules, 'pyswarms', None)
+    model_mock = MagicMock()
+    plugin_manager_mock = MagicMock()
+    monkeypatch.setattr(cli, 'Model', model_mock)
+    monkeypatch.setattr(cli, 'setup_plugin_manager', plugin_manager_mock)
+
+    with pytest.raises(ImportError) as excinfo:
+        cli.main(general, {})
+
+    assert "ngen.cal[swarm]" in str(excinfo.value)
+    model_mock.assert_not_called()
+    plugin_manager_mock.assert_not_called()
+
+
+class _ModelSentinel(Exception):
+    """
+        Raised by a patched Model to prove startup proceeded past the PSO dependency check
+    """
+
+
+def test_main_dds_missing_pyswarms_skips_check(monkeypatch, tmp_path) -> None:
+    """
+        Test the CLI main() does not require pyswarms when a non-PSO algorithm is selected
+    """
+    import ngen.cal.__main__ as cli
+
+    general = _general_with_algorithm("dds", tmp_path)
+    monkeypatch.setitem(sys.modules, 'pyswarms', None)
+    monkeypatch.setattr(cli, 'Model', MagicMock(side_effect=_ModelSentinel))
+
+    with pytest.raises(_ModelSentinel):
+        cli.main(general, {})
