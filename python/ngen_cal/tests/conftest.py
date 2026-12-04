@@ -15,6 +15,12 @@ from hypy import Nexus
 
 from .utils import *
 
+def pytest_configure(config):
+    config.addinivalue_line(
+        "markers",
+        "swarm: tests that require pyswarms to be installed (the ngen.cal[swarm] extra)",
+    )
+
 @pytest.fixture(scope="session")
 def workdir(tmpdir_factory):
     return tmpdir_factory.mktemp("workdir")

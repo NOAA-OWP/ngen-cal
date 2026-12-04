@@ -64,3 +64,12 @@ jobs:
       run: |
         source ./venv/bin/activate
         pytest python/ngen_cal
+
+    - name: Testing ngen_cal with pytest without pyswarms
+      if: ${{ !cancelled() }}
+      run: |
+        source ./venv/bin/activate
+        pip uninstall -y pyswarms
+        # fail if pyswarms is still importable (pip uninstall exits 0 even when nothing was removed)
+        python -c "import importlib.util, sys; sys.exit(importlib.util.find_spec('pyswarms') is not None)"
+        pytest -m "not swarm" python/ngen_cal

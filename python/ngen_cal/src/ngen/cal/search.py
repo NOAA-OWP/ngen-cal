@@ -229,6 +229,27 @@ def cost_func( calibration_object: Adjustable, agents: Agent, pool, params):
 
     return costs
 
+def _import_pyswarms():
+    """Lazily import and return the optional `pyswarms` module.
+
+    `pyswarms` is an optional dependency of ngen.cal, provided by the `swarm` extra.
+
+    Returns:
+        module: the `pyswarms` module
+
+    Raises:
+        ImportError: if `pyswarms` cannot be imported; chained from the original error
+    """
+    try:
+        import pyswarms
+    except ImportError as e:
+        raise ImportError(
+            "The PSO algorithm requires the optional 'pyswarms' package (the ngen.cal 'swarm' extra). "
+            "Install it with: pip install 'ngen.cal[swarm] @ "
+            "git+https://github.com/noaa-owp/ngen-cal@master#subdirectory=python/ngen_cal'"
+        ) from e
+    return pyswarms
+
 def pso_search(start_iteration: int, iterations: int,  agent):
     """_summary_
 
@@ -238,7 +259,7 @@ def pso_search(start_iteration: int, iterations: int,  agent):
         calibration_set (CalibrationSet): _description_
         meta (CalibrationMeta): _description_
     """
-    import pyswarms as ps
+    ps = _import_pyswarms()
 
     """
         Utilizing PSO optimizers requires n "particles" to run -- so we need to take the existing meta

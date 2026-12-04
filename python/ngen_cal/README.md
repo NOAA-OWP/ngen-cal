@@ -19,4 +19,16 @@ python3 -m pip install --upgrade pip
 python3 -m pip install "git+https://github.com/noaa-owp/ngen-cal@master#egg=ngen_cal&subdirectory=python/ngen_cal"
 ```
 
+### Particle Swarm Optimization (PSO) support
+
+The PSO calibration algorithm (`algorithm: pso`) requires the optional `pyswarms` package, which is
+not installed by default. Install it by adding the `swarm` extra:
+
+```bash
+python3 -m pip install "ngen.cal[swarm] @ git+https://github.com/noaa-owp/ngen-cal@master#subdirectory=python/ngen_cal"
+```
+
+If PSO is selected without the `swarm` extra installed, calibration stops immediately with an
+error explaining how to install it.
+
 # TODO document this package

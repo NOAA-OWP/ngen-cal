@@ -1,0 +1,143 @@
+import subprocess
+import sys
+from unittest.mock import MagicMock
+
+import pytest
+import numpy as np
+
+from ngen.cal.configuration import General
+from ngen.cal.search import _import_pyswarms
+
+from .utils import general_w_defaults
+
+"""
+    Test suite for the optional pyswarms dependency (the `swarm` extra)
+"""
+
+
+@pytest.fixture
+def no_pyswarms(monkeypatch) -> None:
+    """
+        Hide pyswarms so any import of it raises ImportError, even if it is installed
+    """
+    monkeypatch.setitem(sys.modules, 'pyswarms', None)
+
+
+@pytest.mark.swarm
+def test_pyswarms_canary() -> None:
+    """
+        Test the pyswarms import helper returns a module that can run a trivial global-best PSO optimization
+    """
+    ps = _import_pyswarms()
+
+    np.random.seed(42)
+    dimensions = 2
+    bound = 5.0
+    lower = np.full(dimensions, -bound)
+    upper = np.full(dimensions, bound)
+
+    def sum_of_squares(x: np.ndarray) -> np.ndarray:
+        return np.sum(x**2, axis=1)
+
+    optimizer = ps.single.GlobalBestPSO(
+        n_particles=5,
+        dimensions=dimensions,
+        options={'c1': 0.5, 'c2': 0.3, 'w': 0.9},
+        bounds=(lower, upper),
+    )
+    cost, pos = optimizer.optimize(sum_of_squares, iters=5, n_processes=None, verbose=False)
+
+    assert np.isfinite(cost)
+    assert pos.shape == (dimensions,)
+    assert np.all(pos >= lower)
+    assert np.all(pos <= upper)
+
+
+def test_import_pyswarms_missing_raises_helpful_error(no_pyswarms) -> None:
+    """
+        Test the pyswarms import helper raises a helpful, chained ImportError when pyswarms is absent
+    """
+    with pytest.raises(ImportError) as excinfo:
+        _import_pyswarms()
+
+    assert "ngen.cal[swarm]" in str(excinfo.value)
+    assert "git+https://github.com/noaa-owp/ngen-cal" in str(excinfo.value)
+    assert isinstance(excinfo.value.__cause__, ImportError)
+
+
+def test_pso_search_missing_pyswarms_fails_before_work(monkeypatch, no_pyswarms) -> None:
+    """
+        Test pso_search raises the helpful ImportError before creating a pool or duplicating agents
+    """
+    import ngen.cal.search as search
+
+    pool_mock = MagicMock()
+    monkeypatch.setattr(search.pool, 'Pool', pool_mock)
+    agent = MagicMock()
+    agent.parameters = {'particles': 4, 'pool': 1}
+
+    with pytest.raises(ImportError) as excinfo:
+        search.pso_search(0, 1, agent)
+
+    assert "ngen.cal[swarm]" in str(excinfo.value)
+    pool_mock.assert_not_called()
+    agent.duplicate.assert_not_called()
+
+
+def _general_with_algorithm(algorithm: str, workdir) -> General:
+    """
+        Build a General configuration using the given search algorithm
+    """
+    conf = {
+        **general_w_defaults,
+        "strategy": {"type": "estimation", "algorithm": algorithm},
+        "workdir": workdir,
+    }
+    return General(**conf)
+
+
+def test_main_pso_missing_pyswarms_fails_fast(monkeypatch, tmp_path, no_pyswarms) -> None:
+    """
+        Test the CLI main() raises the helpful ImportError for PSO before any model or plugin setup
+    """
+    import ngen.cal.__main__ as cli
+
+    general = _general_with_algorithm("pso", tmp_path)
+    model_mock = MagicMock()
+    plugin_manager_mock = MagicMock()
+    monkeypatch.setattr(cli, 'Model', model_mock)
+    monkeypatch.setattr(cli, 'setup_plugin_manager', plugin_manager_mock)
+
+    with pytest.raises(ImportError) as excinfo:
+        cli.main(general, {})
+
+    assert "ngen.cal[swarm]" in str(excinfo.value)
+    model_mock.assert_not_called()
+    plugin_manager_mock.assert_not_called()
+
+
+class _ModelSentinel(Exception):
+    """
+        Raised by a patched Model to prove startup proceeded past the PSO dependency check
+    """
+
+
+def test_main_dds_missing_pyswarms_skips_check(monkeypatch, tmp_path, no_pyswarms) -> None:
+    """
+        Test the CLI main() does not require pyswarms when a non-PSO algorithm is selected
+    """
+    import ngen.cal.__main__ as cli
+
+    general = _general_with_algorithm("dds", tmp_path)
+    monkeypatch.setattr(cli, 'Model', MagicMock(side_effect=_ModelSentinel))
+
+    with pytest.raises(_ModelSentinel):
+        cli.main(general, {})
+
+
+def test_cli_imports_without_pyswarms() -> None:
+    """
+        Test the CLI module and its whole import graph load in a fresh interpreter when pyswarms is absent
+    """
+    code = "import sys; sys.modules['pyswarms'] = None; import ngen.cal.__main__"
+    subprocess.run([sys.executable, '-c', code], check=True)
