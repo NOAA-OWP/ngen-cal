@@ -258,7 +258,7 @@ def pso_search(start_iteration: int, iterations: int,  agent):
         calibration_set (CalibrationSet): _description_
         meta (CalibrationMeta): _description_
     """
-    import pyswarms as ps
+    ps = _import_pyswarms()
 
     """
         Utilizing PSO optimizers requires n "particles" to run -- so we need to take the existing meta

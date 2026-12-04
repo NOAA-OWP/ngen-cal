@@ -59,3 +59,35 @@ def test_import_pyswarms_returns_module() -> None:
     ps = _import_pyswarms()
 
     assert hasattr(ps.single, 'GlobalBestPSO')
+
+
+class _StandInAgent:
+    """
+        Minimal stand-in for an Agent that records any attempt at duplication
+    """
+    def __init__(self) -> None:
+        self.parameters = {'particles': 4, 'pool': 1}
+        self.duplicate_calls = 0
+
+    def duplicate(self) -> "_StandInAgent":
+        self.duplicate_calls += 1
+        return _StandInAgent()
+
+
+def test_pso_search_missing_pyswarms_fails_before_work(monkeypatch) -> None:
+    """
+        Test pso_search raises the helpful ImportError before creating a pool or duplicating agents
+    """
+    import ngen.cal.search as search
+
+    monkeypatch.setitem(sys.modules, 'pyswarms', None)
+    pool_calls = []
+    monkeypatch.setattr(search.pool, 'Pool', lambda *args, **kwargs: pool_calls.append((args, kwargs)))
+    agent = _StandInAgent()
+
+    with pytest.raises(ImportError) as excinfo:
+        search.pso_search(0, 1, agent)
+
+    assert "ngen.cal[swarm]" in str(excinfo.value)
+    assert pool_calls == []
+    assert agent.duplicate_calls == 0
