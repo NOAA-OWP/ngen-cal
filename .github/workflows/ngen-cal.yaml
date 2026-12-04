@@ -46,7 +46,7 @@ jobs:
         source ./venv/bin/activate
         # upgrade pip
         pip install -U pip
-        pip install "python/ngen_cal[develop,netcdf,swarm]"
+        pip install "python/ngen_cal[develop,netcdf]"
         # NOTE: Install checked out version of ngen_conf.
         # This ensure ngen_cal tests test against ngen_conf source checked out by the runner.
         pip install python/ngen_conf
@@ -66,7 +66,10 @@ jobs:
         pytest python/ngen_cal
 
     - name: Testing ngen_cal with pytest without pyswarms
+      if: ${{ !cancelled() }}
       run: |
         source ./venv/bin/activate
         pip uninstall -y pyswarms
+        # fail if pyswarms is still importable (pip uninstall exits 0 even when nothing was removed)
+        python -c "import importlib.util, sys; sys.exit(importlib.util.find_spec('pyswarms') is not None)"
         pytest -m "not swarm" python/ngen_cal
