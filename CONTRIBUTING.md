@@ -159,6 +159,10 @@ To make sure the Python environment always reflects the current source code, ins
     # installing ngen.config_gen
     pip install -e 'python/ngen_config_gen[develop]'
 
+> [!NOTE]
+> The `ngen.cal` `develop` extra includes the optional `pyswarms` dependency (needed for the PSO algorithm) via the `ngen.cal[swarm]` extra, so the full test suite can run without any extra setup.
+> Tests that exercise `pyswarms` directly are tagged with the `swarm` pytest marker; run `pytest -m "not swarm" python/ngen_cal` to exclude them (including the `pyswarms` canary test).
+
 
 #### Start Committing Changes
 
