@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from pydantic import FilePath, root_validator, BaseModel, Field
-from typing import Optional, Sequence, Mapping, Union
+from typing import Optional, Sequence, Mapping, Union, NamedTuple
 try: #to get literal in python 3.7, it was added to typing in 3.8
     from typing import Literal
 except ImportError:
@@ -18,10 +18,11 @@ import pandas as pd
 import shutil
 from enum import Enum
 import re
+import os
 from ngen.config.realization import NgenRealization, Realization, CatchmentRealization
 from ngen.config.multi import MultiBMI
 from .model import ModelExec, PosInt, Configurable
-from .parameter import Parameter, Parameters
+from .parameter import Scope, apply_transforms, Parameter, Parameters
 from .calibration_cathment import CalibrationCatchment, AdjustableCatchment
 from .calibration_set import CalibrationSet, UniformCalibrationSet
 #HyFeatures components
@@ -39,12 +40,15 @@ class NgenStrategy(str, Enum):
     independent = "independent"
 
 def _params_as_df(params: Mapping[str, Parameters], name: str = None):
+    def as_df(mod_name: str, ps: Parameters) -> pd.DataFrame:
+        df = pd.DataFrame([p.dict(by_alias=True, exclude={'scope', 'transform', 'transform_args'}) for p in ps])
+        df['model'] = mod_name
+        return df
+
     if not name:
         dfs = []
-        for k,v in params.items():
-            df = pd.DataFrame([s.__dict__ for s in v])
-            df['model'] = k
-            df.rename(columns={'name':'param'}, inplace=True)
+        for mod_name, ps in params.items():
+            df = as_df(mod_name, ps)
             dfs.append(df)
         df = pd.concat(dfs)
         # Copy the parameter column and use it as the index
@@ -53,11 +57,9 @@ def _params_as_df(params: Mapping[str, Parameters], name: str = None):
         df['p'] = df['param']
         return df.set_index('p')
     else:
-        p = params.get(name, [])
-        df = pd.DataFrame([s.__dict__ for s in p])
-        df['model'] = name
-        df.rename(columns={'name':'param'}, inplace=True)
-        if p:
+        ps = params.get(name, [])
+        df = as_df(name, ps)
+        if ps:
             df['p'] = df['param']
             return df.set_index('p')
         else:
@@ -80,6 +82,27 @@ def _map_params_to_realization(params: Mapping[str, Parameters], realization: Re
     else:
         return _params_as_df(params, module.model_name)
 
+
+def _split_calibrated_and_derived_parameters(
+    parameters: Mapping[str, Parameters],
+) -> tuple[dict[str, Parameters], dict[str, Parameters]]:
+    """
+    splits calibrated and derived into separate dictionaries.
+    calibrated parameters have a scope of `Scope.Cal` or `Scope.Both`.
+    derived parameters have a scope of `Scope.Model`.
+    """
+    import collections
+
+    derived_params = collections.defaultdict(list)
+    calib_params = collections.defaultdict(list)
+    for model, params in parameters.items():
+        for param in params:
+            if param.scope == Scope.Bmi:
+                derived_params[model].append(param)
+            else:
+                calib_params[model].append(param)
+
+    return dict(calib_params), dict(derived_params)
 
 class NgenBase(ModelExec):
     """
@@ -110,6 +133,7 @@ class NgenBase(ModelExec):
     args: Optional[str]
 
     #private, not validated
+    _derived_params: Optional[Mapping[str, Parameters]] = None
     _catchments: Sequence[CalibrationCatchment] = []
     _catchment_hydro_fabric: gpd.GeoDataFrame
     _nexus_hydro_fabric: gpd.GeoDataFrame
@@ -145,6 +169,9 @@ class NgenBase(ModelExec):
         with open(self.realization) as fp:
             data = json.load(fp)
         self.ngen_realization = NgenRealization(**data)
+
+        if self.params:
+            self.params, self._derived_params = _split_calibrated_and_derived_parameters(self.params)
 
     def _register_default_ngen_plugins(self):
         from .ngen_hooks.ngen_output import TrouteOutput
@@ -293,6 +320,11 @@ class NgenBase(ModelExec):
             values['binary'] = binary
             values['args'] = args
 
+        # accept `eval_feature` from environment if not already provided
+        eval_feature = values.get('eval_feature') or os.environ.get('eval_feature')
+        if eval_feature is not None:
+            values["eval_feature"] = eval_feature
+
         return values
 
     @root_validator(pre=True) #pre-check, don't validate anything else if this fails
@@ -373,7 +405,7 @@ class NgenBase(ModelExec):
                 "ngen realization `output_root` field is not supported by ngen.cal. will be removed in future; see https://github.com/NOAA-OWP/ngen-cal/issues/150"
             )
 
-    def update_config(self, i: int, params: pd.DataFrame, id: str = None, path=Path("./")):
+    def update_config(self, i: int, params: pd.DataFrame, id: str | None = None, path=Path("./")):
         """_summary_
 
         Args:
@@ -381,11 +413,36 @@ class NgenBase(ModelExec):
             params (pd.DataFrame): _description_
             id (str): _description_
         """
-
         if id is None: #Update global
             module = self.ngen_realization.global_config.formulations[0].params
         else: #update specific catchment
             module = self.ngen_realization.catchments[id].formulations[0].params
+
+        def build_ngen_module_param_mapping(
+            mod_name: str,
+            parameter_space: dict[str, float],
+            cal_params: Mapping[str, Parameters],
+            derived_params: Mapping[str, Parameters],
+        ) -> dict[str, float]:
+            import itertools
+            mod_calib_params = cal_params.get(mod_name, [])
+            mod_derived_params = derived_params.get(mod_name, [])
+
+            return apply_transforms(
+                parameter_space, itertools.chain(mod_calib_params, mod_derived_params)
+            )
+
+        calib_params = self.params or {}
+        derived_params = self._derived_params or {}
+
+        bmi_params: list[dict[str, str | float]] = []
+        def add_bmi_params(model_name: str, params: dict[str, float]) -> None:
+            bmi_params.extend(
+                [
+                    {"model": model_name, "param": param, "value": value}
+                    for param, value in params.items()
+                ]
+            )
 
         groups = params.set_index('param').groupby('model')
         if isinstance(module, MultiBMI):
@@ -393,12 +450,29 @@ class NgenBase(ModelExec):
                 name = m.params.model_name
                 if name in groups.groups:
                     p = groups.get_group(name)
-                    m.params.model_params = p[str(i)].to_dict()
+                    param_values = p[str(i)].to_dict()
+                    param_mapping = build_ngen_module_param_mapping(
+                        name, param_values, calib_params, derived_params
+                    )
+                    m.params.model_params = param_mapping
+                    add_bmi_params(name, param_mapping)
+
         else:
-            p = groups.get_group(module.model_name)
-            module.model_params = p[str(i)].to_dict()
+            name = module.model_name
+            p = groups.get_group(name)
+            param_values = p[str(i)].to_dict()
+            param_mapping = build_ngen_module_param_mapping(
+                name, param_values, calib_params, derived_params
+            )
+            module.model_params = param_mapping
+            add_bmi_params(name, param_mapping)
+
         with open(path/self.realization.name, 'w') as fp:
-                fp.write( self.ngen_realization.json(by_alias=True, exclude_none=True, indent=4))
+            fp.write( self.ngen_realization.json(by_alias=True, exclude_none=True, indent=4))
+
+        bmi_params_df = pd.DataFrame(bmi_params)
+        # write parameter values set over bmi to file
+        self.log_bmi_parameter_space(i, id, bmi_params_df, path)
         # Cleanup any t-route parquet files between runs
         # TODO this may not be _the_ best place to do this, but for now,
         # it works, so here it be...
@@ -413,6 +487,53 @@ class NgenBase(ModelExec):
         )
         for file in itertools.chain(*to_remove):
             file.unlink()
+
+    @staticmethod
+    def bmi_parameter_space_filename(id: str | None) -> Path:
+        id = id or "global"
+        return Path(f"ngen_cal_{id}_bmi_parameter_df_state.parquet")
+
+    @staticmethod
+    def log_bmi_parameter_space(
+        i: int, id: str | None, params_df: pd.DataFrame, path: Path = Path("./")
+    ):
+        """
+        DataFrame like:
+        columns: model, param, value
+        """
+        if params_df.empty:
+            return
+        join_cols = ["model", "param"]
+        path = path / NgenBase.bmi_parameter_space_filename(id)
+        df = pd.read_parquet(path) if path.exists() else pd.DataFrame(columns=join_cols)
+        # NOTE: this is a str _not_ an int
+        col_name = str(i)
+        params_df = params_df.rename(columns={"value": col_name})
+        # SAFETY: in the case of restart, we may be trying to insert a column
+        # that already exists. if that is the case, drop the previously
+        # recorded column in favor of the new one. they should be equal,
+        # but we cannot guarantee that. e.g. a non-deterministic derived
+        # parameter.
+        if col_name in df:
+            if not (df[col_name] == params_df[col_name]).all():
+                previous_values = df[join_cols + [col_name]].to_string(index=False)
+                new_values = params_df[join_cols + [col_name]].to_string(index=False)
+                warnings.warn(
+                    f"BMI parameter values for iteration {col_name} "
+                    f"in '{path.name!s}' already exist and differ from the newly "
+                    f"computed values; overwriting the previously recorded "
+                    f"column. This can occur on restart. e.g. a non-deterministic "
+                    f"derived parameters. Ensure this behavior is intended.\n"
+                    f"Parameter path: '{path!s}'\n"
+                    f"Previous values:\n"
+                    f"{previous_values}\n"
+                    f"New values:\n"
+                    f"{new_values}",
+                    stacklevel=2,
+                )
+            df = df.drop(columns=[col_name])
+        df = pd.merge(df, params_df, on=join_cols, how="outer")
+        df.to_parquet(path)
 
 class NgenExplicit(NgenBase):
 
@@ -558,6 +679,89 @@ class NgenIndependent(NgenBase):
         else:
             module.model_params = None
 
+# TODO: aaraney: backport this functionality to all strategies
+def _build_gauged_hyfeatures_nexuses(divides: pd.DataFrame, nexuses: pd.DataFrame, crosswalk: pd.Series) -> list[Nexus]:
+    """
+    Build HY Features Nexus objects for USGS gauged locations.
+
+    Nexus objects realize the connection between a `nexus`, an associated USGS
+    gage (see hypy.nwis_location.NWISLocation), and contributing catchment
+    `divides`.
+
+    divides:
+        index:
+            type: str
+                divide ids (e.g. 'cat-1')
+        cols:
+            toid: str
+                nexus ids (e.g. 'nex-1')
+            id: str
+                flowpath ids (e.g. 'wb-1')
+    nexuses:
+        index:
+            type: str
+                nexus ids (e.g. 'nex-1')
+        cols:
+            geometry: shapely.geometry.Point
+    crosswalk:
+        index:
+            type: str
+                flowpath ids (e.g. 'wb-1')
+        value:
+            type: str
+                USGS gage id
+    """
+    eval_nexus: list[Nexus] = []
+    for wb_id, gage_id in crosswalk.items():
+        assert isinstance(wb_id, str), (
+            f"id expected to be str subtype. is type: {type(wb_id)}"
+        )
+        # NOTE: assume 1 wb to 1 cat AND wb-x is in cat-x
+        nexus_id = divides.loc[wb_id.replace("wb", "cat"), "toid"]
+        contributing_catchments = divides.index[divides["toid"] == nexus_id]
+        nexus_geometry = nexuses.at[nexus_id, "geometry"]
+        location = NWISLocation(gage_id, nexus_id, nexus_geometry)
+        nexus = Nexus(
+            nexus_id,
+            location,
+            (),
+            [Catchment(id, {}) for id in contributing_catchments],
+        )
+        eval_nexus.append(nexus)
+    return eval_nexus
+
+# TODO: aaraney: backport this functionality to other strategies
+def _find_eval_feature(eval_feature: str, nexuses: list[Nexus]) -> list[Nexus]:
+    """
+    eval_feature can be: `nex-`, gage id, `wb-`, or `cat-`
+
+    If `wb-` or `cat-` only `eval_feature` included as contributing catchment.
+    Consequently, if there are more than 1 contributing catchments,
+    their contributions will not be included when comparing against
+    observations.
+    """
+    candidates: list[Nexus] = []
+
+    if eval_feature.startswith("wb-"):
+        eval_feature = eval_feature.replace("wb-", "cat-")
+
+    for n in nexuses:
+        if eval_feature.startswith("nex-") and eval_feature == n.id:
+            candidates.append(n)
+        elif eval_feature.startswith("cat-"):
+            # NOTE: only want to compare at this `wb` / `cat`, NOT all
+            # `cat`s that contribute to entire nexus.
+            for catchment in n.contributing_catchments:
+                if eval_feature == catchment.id:
+                    candidates.append(n)
+                    # assume uniqueness
+                    break
+        else:
+            assert isinstance(n._hydro_location, NWISLocation)
+            if eval_feature == n._hydro_location.station_id:
+                candidates.append(n)
+
+    return candidates
 
 class NgenUniform(NgenBase):
     """
@@ -574,36 +778,15 @@ class NgenUniform(NgenBase):
         #now we work ours
         start_t = self.ngen_realization.time.start_time
         end_t = self.ngen_realization.time.end_time
-        eval_nexus = []
 
-        for id, toid in self._catchment_hydro_fabric['toid'].items():
-            assert isinstance(id, str), f"id expected to be str subtype. is type: {type(id)}"
-            #look for an observable nexus
-            nexus_data = self._nexus_hydro_fabric.loc[toid]
-            nwis = None
-            try:
-                nwis = self._x_walk.loc[id.replace('cat', 'wb')]
-            except KeyError:
-                try:
-                    nwis = self._x_walk.loc[id]
-                except KeyError:
-                    #not an observable nexus, try the next one
-                    continue
-                #establish the hydro location for the observation nexus associated with this catchment
-            location = NWISLocation(nwis, nexus_data.name, nexus_data.geometry)
-            nexus = Nexus(nexus_data.name, location, (), Catchment(id, {}))
-            eval_nexus.append( nexus )
+        # find nexus and contributing catchments with associated usgs gage
+        eval_nexus = _build_gauged_hyfeatures_nexuses(self._catchment_hydro_fabric, self._nexus_hydro_fabric, self._x_walk)
 
         if self.eval_feature:
-            for n in eval_nexus:
-                wb = self._flowpath_hydro_fabric[ self._flowpath_hydro_fabric['toid'] == n.id ]
-                key = wb.iloc[0].name
-                if key == self.eval_feature:
-                    eval_nexus = [n]
-                    break
+            eval_nexus = _find_eval_feature(self.eval_feature, eval_nexus)
 
         if len(eval_nexus) != 1:
-            raise RuntimeError( "Currently only a single nexus in the hydrfabric can be gaged, set the eval_feature key to pick one.")
+            raise RuntimeError("Currently only a single nexus in the hydrfabric can be gaged, set the eval_feature key to pick one.")
         params = _params_as_df(self.params)
         self._catchments.append(UniformCalibrationSet(eval_nexus=eval_nexus[0], hooks=self._plugin_manager.hook, start_time=start_t, end_time=end_t, eval_params=self.eval_params, params=params))
 
