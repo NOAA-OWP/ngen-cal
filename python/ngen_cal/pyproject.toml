@@ -21,7 +21,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Hydrology",
     "Operating System :: OS Independent",
 ]
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = [
     "pluggy",
     "pydantic<2",
