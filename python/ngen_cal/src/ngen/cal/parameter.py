@@ -26,8 +26,10 @@ if TYPE_CHECKING:
 
 class Scope(str, enum.Enum):
     Both = "both"
-    Cal = "cal"
-    Bmi = "bmi"
+    # decision variable
+    DV = "dv"
+    # model variable
+    MV = "mv"
 
 
 class Parameter(BaseModel):
@@ -43,8 +45,8 @@ class Parameter(BaseModel):
     """
     scope determines if the parameter is:
     - both: adjusted by the calibration algorithm and set over bmi.
-    - cal : only adjusted by the calibration algorithm.
-    - bmi : only set over bmi.
+    - dv  : decision variable - only adjusted by the calibration algorithm.
+    - mv  : model variable - only set over bmi.
     """
     transform: Optional[PyObject] = None
     """
@@ -89,7 +91,7 @@ class Parameter(BaseModel):
     @final
     def __post_init__(self) -> None:
         if self.transform is None:
-            if self.scope == Scope.Bmi:
+            if self.scope == Scope.MV:
                 warnings.warn(
                     f"no configured transform fn for {self.scope.value!r} scoped parameter {self.name!r}; using init value.",
                     stacklevel=2,
@@ -102,7 +104,7 @@ class Parameter(BaseModel):
         ty = _identify_transform_fn_variant(self.transform)
         if (
             ty in (ValueTransformFn, ValueWithContextTransformFn)
-            and self.scope == Scope.Bmi
+            and self.scope == Scope.MV
         ):
             raise RuntimeError(
                 f"cannot transform {self.scope.value!r} scoped parameter {self.name!r} w/ non-derived transform fn.\n"
@@ -115,7 +117,7 @@ class Parameter(BaseModel):
     def apply_transform(self, parameter_set: SetParameters) -> float:
         param = parameter_set.get(self.name, None)
         if param is None:
-            assert self.scope == Scope.Bmi, "invariant"
+            assert self.scope == Scope.MV, "invariant"
         if self.transform is None:
             return param.value if param is not None else self.init
         fn = self.transform
@@ -158,13 +160,13 @@ def apply_transforms(
     set_params, unset_params = parameters(values, params)
     for name, param in set_params.items():
         # skip calibration only parameters
-        if param.param.scope == Scope.Cal:
+        if param.param.scope == Scope.DV:
             continue
         value = param.param.apply_transform(set_params)
         out[name] = value
 
     for name, param in unset_params.items():
-        assert param.scope != Scope.Cal, "invariant: cal scoped parameter. {}".format(
+        assert param.scope != Scope.DV, "invariant: 'dv' scoped parameter. {}".format(
             name
         )
         value = param.apply_transform(set_params)
@@ -180,9 +182,9 @@ def parameters(
     unset_params: UnsetParameters = {}
     for param in params:
         value = values.pop(param.name, None)
-        if param.scope == Scope.Bmi:
+        if param.scope == Scope.MV:
             assert value is None, (
-                "invariant: bmi scoped parameter in param scoped context. {}".format(
+                "invariant: 'mv' scoped parameter in 'dv' \ 'both' scoped context. {}".format(
                     param.name
                 )
             )
@@ -195,9 +197,9 @@ def parameters(
         set_params[param.name] = SetParameter(value=value, param=param)
 
     # parameters that we don't 'calibrate' / track but are present.
-    # note, their scope is 'bmi'.
+    # note, their scope is 'mv'.
     for name, value in values.items():
-        param = Parameter(param=name, min=value, max=value, init=value, scope=Scope.Bmi)
+        param = Parameter(param=name, min=value, max=value, init=value, scope=Scope.MV)
         set_params[name] = SetParameter(value=value, param=param)
     return set_params, unset_params
 
