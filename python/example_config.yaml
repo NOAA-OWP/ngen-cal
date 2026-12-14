@@ -45,6 +45,8 @@ general:
   # logs will be written to <model.type>.log when enabled
   # defaults to False, which sends all output to /dev/null
   log: True
+  # stderr log level. Options are: DEBUG, INFO, WARNING, ERROR, CRITICAL
+  log_level: INFO
   # Name of the best parameter log file, defaults to `name`_best_params.txt
   #parameter_log_file: null
   # Name of the objective function log file, defaults to `name`_objective.txt

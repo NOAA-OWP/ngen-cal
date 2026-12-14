@@ -30,7 +30,8 @@ class General(BaseSettings):
     workdir: DirectoryPath = Path("./")
     name: str = "ngen-calibration"
     #Optional fields
-    log: Optional[bool] = False
+    log: bool = False
+    log_level: Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"] = "INFO"
     parameter_log_file: Optional[Path]
     objective_log_file: Optional[Path]
     random_seed: Optional[int]
