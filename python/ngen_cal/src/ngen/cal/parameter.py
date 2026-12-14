@@ -24,6 +24,23 @@ if TYPE_CHECKING:
     from typing import Union
 
 
+@dataclasses.dataclass(frozen=True)
+class Uniform:
+    @classmethod
+    def as_str(cls) -> str:
+        return "uniform"
+
+
+# TODO: add concepts of Independent and Explicit
+Zone = Uniform
+
+
+def parse_zone(value: str) -> Zone:
+    if value.strip().lower() == Uniform.as_str():
+        return Uniform()
+    raise TypeError(f"Unknown zone type: {value!r}")
+
+
 class Scope(str, enum.Enum):
     Both = "both"
     # decision variable
@@ -41,6 +58,14 @@ class Parameter(BaseModel):
     min: float
     max: float
     init: float
+    zone: Zone = Field(default_factory=Uniform)
+    """
+    zone specifies how many instances of the parameter exist in the decision or
+    model variable space (depending on `scope`) and how they map into the model
+    variable space. The default, Uniform, indicates a single instance in the
+    decision variable space applied uniformally to each applicable instance in
+    the model variable space.
+    """
     scope: Scope = Scope.Both
     """
     scope determines if the parameter is:
