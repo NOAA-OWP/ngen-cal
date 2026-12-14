@@ -166,9 +166,7 @@ def apply_transforms(
         out[name] = value
 
     for name, param in unset_params.items():
-        assert param.scope != Scope.DV, "invariant: 'dv' scoped parameter. {}".format(
-            name
-        )
+        assert param.scope != Scope.DV, f"invariant: 'dv' scoped parameter. {name}"
         value = param.apply_transform(set_params)
         out[name] = value
     return out
@@ -184,15 +182,13 @@ def parameters(
         value = values.pop(param.name, None)
         if param.scope == Scope.MV:
             assert value is None, (
-                "invariant: 'mv' scoped parameter in 'dv' \ 'both' scoped context. {}".format(
-                    param.name
-                )
+                f"invariant: 'mv' scoped parameter in 'dv' \\ 'both' scoped context. {param.name}"
             )
             unset_params[param.name] = param
             continue
 
         assert value is not None, (
-            "invariant: tracked parameter not present. expected: {}".format(param.name)
+            f"invariant: tracked parameter not present. expected: {param.name}"
         )
         set_params[param.name] = SetParameter(value=value, param=param)
 
