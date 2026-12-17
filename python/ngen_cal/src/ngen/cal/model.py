@@ -87,14 +87,14 @@ class ValidationOptions(BaseModel):
         return values
 
 
-class ModelExec(BaseModel, Configurable):
+class ModelExec(BaseModel):
     """
         The data class for a given model, which must also be Configurable
     """
     binary: str
     args: Optional[str]
     workdir: DirectoryPath = Path("./") #FIXME test the various workdirs
-    eval_params: Optional[EvaluationOptions] = Field(default_factory=EvaluationOptions)
+    eval_params: EvaluationOptions = Field(default_factory=EvaluationOptions)
     # TODO: likely want to move this into `NgenBase` instead of here
     val_params: Optional[ValidationOptions] = None
     plugins: List[PyObjectOrModule] = Field(default_factory=list)
