@@ -20,23 +20,6 @@ if TYPE_CHECKING:
     from ngen.cal.ngen import NgenBase
     from ngen.config.realization import NgenRealization
     from typing import Mapping, Any
-    from pluggy import PluginManager
-
-def _loaded_plugins(pm: PluginManager) -> str:
-    from .utils import type_as_import_string
-
-    plugins: list[str] = []
-    for (name, plugin) in pm.list_name_plugin():
-        if not name:
-            continue
-        # case for a class based plugin. name in this case is the python ref id.
-        if name[0].isdigit():
-            qualified_name = type_as_import_string(plugin.__class__)
-            name = f"{qualified_name} ({name})"
-
-        plugins.append(name)
-
-    return f"Plugins Loaded: {', '.join(plugins)}"
 
 
 def _update_troute_config(
@@ -146,8 +129,6 @@ def _validation(agent: Agent, validation_parms: ValidationOptions):
 def main(general: General, model_conf: Mapping[str, Any]):
     plugins = cast(List[Union[Callable, ModuleType]], general.plugins)
     plugin_manager = setup_plugin_manager(plugins)
-
-    print(_loaded_plugins(plugin_manager))
 
     # setup plugins
     plugin_manager.hook.ngen_cal_configure(config=general)
