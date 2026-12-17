@@ -40,26 +40,6 @@ class NgenStrategy(str, Enum):
     explicit = "explicit"
     independent = "independent"
 
-def _split_calibrated_and_derived_parameters(
-    parameters: Mapping[str, Parameters],
-) -> tuple[dict[str, Parameters], dict[str, Parameters]]:
-    """
-    splits calibrated and derived into separate dictionaries.
-    calibrated parameters have a scope of `Scope.Cal` or `Scope.Both`.
-    derived parameters have a scope of `Scope.Model`.
-    """
-    import collections
-
-    derived_params = collections.defaultdict(list)
-    calib_params = collections.defaultdict(list)
-    for model, params in parameters.items():
-        for param in params:
-            if param.scope == Scope.MV:
-                derived_params[model].append(param)
-            else:
-                calib_params[model].append(param)
-
-    return dict(calib_params), dict(derived_params)
 
 class NgenBase(ModelExec):
     """
