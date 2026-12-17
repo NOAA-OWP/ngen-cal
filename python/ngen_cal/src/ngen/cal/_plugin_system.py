@@ -1,17 +1,18 @@
 from __future__ import annotations
 
+import pathlib
+import typing
+from collections.abc import Callable
 from types import ModuleType
-from typing import TYPE_CHECKING, Callable
-
-from typing_extensions import assert_never
-
-if TYPE_CHECKING:
-    from pluggy import PluginManager
 
 import pluggy
+from pluggy import PluginManager
+from typing_extensions import assert_never
 
 # see `_hookspec` module for available hooks
 from ngen.cal import PROJECT_SLUG, _hookspec
+from ngen.cal import _plugin_dispatch as plugin_dispatch
+from ngen.cal._logging import log
 
 
 def setup_plugin_manager(plugins: list[Callable | ModuleType]) -> PluginManager:
@@ -27,6 +28,7 @@ def setup_plugin_manager(plugins: list[Callable | ModuleType]) -> PluginManager:
             assert_never(plugin)
 
     return pm
+
 
 def setup_scoped_plugin_manager(spec: type, plugins: list[Callable]) -> PluginManager:
     pm = pluggy.PluginManager(PROJECT_SLUG)
