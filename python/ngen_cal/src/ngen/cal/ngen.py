@@ -14,7 +14,7 @@ import shutil
 from enum import Enum
 import os
 from ngen.config.realization import NgenRealization
-from .model import ModelExec, PosInt, Configurable
+from .model import ModelExec, PosInt
 from .parameter import Parameters
 
 
@@ -218,7 +218,7 @@ class NgenUniform(NgenBase):
     params: Mapping[str, Parameters] #required in this case...
 
 
-class Ngen(BaseModel, Configurable, smart_union=True):
+class Ngen(BaseModel, smart_union=True):
     __root__: Union[NgenExplicit, NgenIndependent, NgenUniform] = Field(discriminator="strategy")
 
     #proxy methods for Configurable
