@@ -17,11 +17,13 @@ from typing import (
 )
 
 from pydantic import BaseModel, Field, PyObject
+import numpy as np
 
 from ._typing import JsonSerializable
 
 if TYPE_CHECKING:
     from typing import Union
+    import typing_extensions as ty
 
 
 @dataclasses.dataclass(frozen=True, slots=True)
@@ -139,6 +141,7 @@ class Parameter(BaseModel):
             )
         self._transform_type = ty
 
+    # TODO: return SetValue instead
     def apply_transform(self, parameter_set: SetParameters) -> float:
         param = parameter_set.get(self.name, None)
         if param is None:
