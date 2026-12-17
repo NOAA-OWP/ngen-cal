@@ -50,7 +50,7 @@ class ValidationOptions(BaseModel):
     evaluation_stop: datetime
     sim_start: Optional[datetime] = None
     sim_stop: Optional[datetime] = None
-    objective: Optional[Union[Objective, PyObject]] = Objective.custom
+    objective: Optional[Union[Objective, PyObject]] = None
     target: Union[Literal['min'], Literal['max'], float] = 'min'
 
     def sim_interval(self) -> tuple[datetime, datetime]:
