@@ -69,14 +69,6 @@ class NgenBase(ModelExec):
     binary: str = 'ngen'
     args: Optional[str]
 
-    #private, not validated
-    _derived_params: Optional[Mapping[str, Parameters]] = None
-    _catchments: Sequence[CalibrationCatchment] = []
-    _catchment_hydro_fabric: gpd.GeoDataFrame
-    _nexus_hydro_fabric: gpd.GeoDataFrame
-    _flowpath_hydro_fabric: gpd.GeoDataFrame
-    _x_walk: pd.Series
-
     class Config:
         """Override configuration for pydantic BaseModel
         """
@@ -95,26 +87,6 @@ class NgenBase(ModelExec):
         with open(self.realization) as fp:
             data = json.load(fp)
         self.ngen_realization = NgenRealization(**data)
-
-    @property
-    def config_file(self) -> Path:
-        """Path to the configuration file for this calibration
-
-        Returns:
-            Path: to ngen realization configuration file
-        """
-        return self.realization
-
-    @property
-    def adjustables(self) -> Sequence[CalibrationCatchment]:
-        """A list of Catchments for calibration
-
-        These catchments hold information about the parameters/calibration data for that catchment
-
-        Returns:
-            Sequence[CalibrationCatchment]: A list like container of CalibrationCatchment objects
-        """
-        return self._catchments
 
     @root_validator
     def set_defaults(cls, values: dict):
