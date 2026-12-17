@@ -17,11 +17,30 @@ from typing import (
 )
 
 from pydantic import BaseModel, Field, PyObject
+import numpy as np
 
 from ._typing import JsonSerializable
 
 if TYPE_CHECKING:
     from typing import Union
+    import typing_extensions as ty
+
+
+@dataclasses.dataclass(frozen=True, slots=True)
+class Uniform:
+    @classmethod
+    def as_str(cls) -> str:
+        return "uniform"
+
+
+# TODO: add concepts of Independent and Explicit
+Zone = Uniform
+
+
+def parse_zone(value: str) -> Zone:
+    if value.strip().lower() == Uniform.as_str():
+        return Uniform()
+    raise TypeError(f"Unknown zone type: {value!r}")
 
 
 class Scope(str, enum.Enum):
@@ -41,6 +60,14 @@ class Parameter(BaseModel):
     min: float
     max: float
     init: float
+    zone: Zone = Field(default_factory=Uniform)
+    """
+    zone specifies how many instances of the parameter exist in the decision or
+    model variable space (depending on `scope`) and how they map into the model
+    variable space. The default, Uniform, indicates a single instance in the
+    decision variable space applied uniformally to each applicable instance in
+    the model variable space.
+    """
     scope: Scope = Scope.Both
     """
     scope determines if the parameter is:
@@ -114,6 +141,7 @@ class Parameter(BaseModel):
             )
         self._transform_type = ty
 
+    # TODO: return SetValue instead
     def apply_transform(self, parameter_set: SetParameters) -> float:
         param = parameter_set.get(self.name, None)
         if param is None:
@@ -140,64 +168,14 @@ class Parameter(BaseModel):
             raise AssertionError("unreachable")
 
 
-Parameters = Sequence[Parameter]
-
-
 @dataclasses.dataclass
 class SetParameter:
     value: float
     param: Parameter
 
 
+Parameters = Sequence[Parameter]
 SetParameters = Dict[str, SetParameter]
-UnsetParameters = Dict[str, Parameter]
-
-
-def apply_transforms(
-    values: dict[str, float], params: Iterable[Parameter]
-) -> dict[str, float]:
-    out: dict[str, float] = {}
-    set_params, unset_params = parameters(values, params)
-    for name, param in set_params.items():
-        # skip calibration only parameters
-        if param.param.scope == Scope.DV:
-            continue
-        value = param.param.apply_transform(set_params)
-        out[name] = value
-
-    for name, param in unset_params.items():
-        assert param.scope != Scope.DV, f"invariant: 'dv' scoped parameter. {name}"
-        value = param.apply_transform(set_params)
-        out[name] = value
-    return out
-
-
-def parameters(
-    values: dict[str, float], params: Iterable[Parameter]
-) -> tuple[SetParameters, UnsetParameters]:
-    values = values.copy()
-    set_params: SetParameters = {}
-    unset_params: UnsetParameters = {}
-    for param in params:
-        value = values.pop(param.name, None)
-        if param.scope == Scope.MV:
-            assert value is None, (
-                f"invariant: 'mv' scoped parameter in 'dv' \\ 'both' scoped context. {param.name}"
-            )
-            unset_params[param.name] = param
-            continue
-
-        assert value is not None, (
-            f"invariant: tracked parameter not present. expected: {param.name}"
-        )
-        set_params[param.name] = SetParameter(value=value, param=param)
-
-    # parameters that we don't 'calibrate' / track but are present.
-    # note, their scope is 'mv'.
-    for name, value in values.items():
-        param = Parameter(param=name, min=value, max=value, init=value, scope=Scope.MV)
-        set_params[name] = SetParameter(value=value, param=param)
-    return set_params, unset_params
 
 
 def _identify_transform_fn_variant(fn: TransformFn) -> type[TransformFn]:
