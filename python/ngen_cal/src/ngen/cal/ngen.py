@@ -65,10 +65,6 @@ class NgenBase(ModelExec):
     def __init__(self, **kwargs):
         #Let pydantic work its magic
         super().__init__(**kwargs)
-        #now we work ours
-        #Make a copy of the config file, just in case
-        shutil.copy(self.realization, str(self.realization)+'_original')
-
         #Read the calibration specific info
         with open(self.realization) as fp:
             data = json.load(fp)
