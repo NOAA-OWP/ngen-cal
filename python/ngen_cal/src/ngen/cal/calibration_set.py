@@ -28,17 +28,6 @@ class CalibrationSet(Evaluatable):
         # record the hooks needed for output and checkpointing
         self._hooks = hooks
 
-        # TODO: derive this from realization config
-        simulation_interval: pd.Timedelta = pd.Timedelta(3600, unit="s")
-        obs = self._hooks.ngen_cal_model_observations(
-            nexus=self._eval_nexus,
-            start_time=start_time,
-            end_time=end_time,
-            simulation_interval=simulation_interval,
-        )
-        obs.rename("obs_flow", inplace=True)
-        self._observed = obs
-
         self._output = None
         self._eval_range = self.eval_params._eval_range
 
@@ -89,8 +78,6 @@ class CalibrationSet(Evaluatable):
         """
         for adjustable in self.adjustables:
             adjustable.df.to_parquet(info.workdir/adjustable.check_point_file)
-        # call any model post hooks
-        self._hooks.ngen_cal_model_iteration_finish(iteration = iteration, info = info)
 
     def restart(self) -> int:
         try:
