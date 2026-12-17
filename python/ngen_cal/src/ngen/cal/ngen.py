@@ -160,8 +160,6 @@ class NgenBase(ModelExec):
         #Make a copy of the config file, just in case
         shutil.copy(self.realization, str(self.realization)+'_original')
 
-        self._register_default_ngen_plugins()
-
         # Read the catchment hydrofabric data
         if self.hydrofabric is not None:
             hf_version = self._hf_version(self.hydrofabric)
@@ -185,15 +183,6 @@ class NgenBase(ModelExec):
 
         if self.params:
             self.params, self._derived_params = _split_calibrated_and_derived_parameters(self.params)
-
-    def _register_default_ngen_plugins(self):
-        from .ngen_hooks.ngen_output import TrouteOutput
-        from .ngen_hooks.observations import UsgsObservations
-
-        # t-route outputs
-        self._plugin_manager.register(TrouteOutput(self.routing_output))
-        # observations
-        self._plugin_manager.register(UsgsObservations())
 
     @staticmethod
     def _hf_version(hydrofabric: Path) -> _HFVersion:
