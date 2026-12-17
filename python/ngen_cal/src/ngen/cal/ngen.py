@@ -7,10 +7,7 @@ try: #to get literal in python 3.7, it was added to typing in 3.8
 except ImportError:
     from typing_extensions import Literal
 from pathlib import Path
-import logging
 import warnings
-#supress geopandas debug logs
-logging.disable(logging.DEBUG)
 import json
 json.encoder.FLOAT_REPR = str #lambda x: format(x, '%.09f')
 import shutil
