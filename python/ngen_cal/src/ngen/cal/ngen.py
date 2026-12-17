@@ -81,7 +81,7 @@ class NgenBase(ModelExec):
     # an existing realization to build various calibration realization configs
     # but we should probably take a closer look at this in the near future
     realization: FilePath
-    hydrofabric: Optional[FilePath]
+    hydrofabric: FilePath
     eval_feature: Optional[str]
     catchments: Optional[FilePath]
     nexus: Optional[FilePath]
