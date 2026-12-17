@@ -165,64 +165,14 @@ class Parameter(BaseModel):
             raise AssertionError("unreachable")
 
 
-Parameters = Sequence[Parameter]
-
-
 @dataclasses.dataclass
 class SetParameter:
     value: float
     param: Parameter
 
 
+Parameters = Sequence[Parameter]
 SetParameters = Dict[str, SetParameter]
-UnsetParameters = Dict[str, Parameter]
-
-
-def apply_transforms(
-    values: dict[str, float], params: Iterable[Parameter]
-) -> dict[str, float]:
-    out: dict[str, float] = {}
-    set_params, unset_params = parameters(values, params)
-    for name, param in set_params.items():
-        # skip calibration only parameters
-        if param.param.scope == Scope.DV:
-            continue
-        value = param.param.apply_transform(set_params)
-        out[name] = value
-
-    for name, param in unset_params.items():
-        assert param.scope != Scope.DV, f"invariant: 'dv' scoped parameter. {name}"
-        value = param.apply_transform(set_params)
-        out[name] = value
-    return out
-
-
-def parameters(
-    values: dict[str, float], params: Iterable[Parameter]
-) -> tuple[SetParameters, UnsetParameters]:
-    values = values.copy()
-    set_params: SetParameters = {}
-    unset_params: UnsetParameters = {}
-    for param in params:
-        value = values.pop(param.name, None)
-        if param.scope == Scope.MV:
-            assert value is None, (
-                f"invariant: 'mv' scoped parameter in 'dv' \\ 'both' scoped context. {param.name}"
-            )
-            unset_params[param.name] = param
-            continue
-
-        assert value is not None, (
-            f"invariant: tracked parameter not present. expected: {param.name}"
-        )
-        set_params[param.name] = SetParameter(value=value, param=param)
-
-    # parameters that we don't 'calibrate' / track but are present.
-    # note, their scope is 'mv'.
-    for name, value in values.items():
-        param = Parameter(param=name, min=value, max=value, init=value, scope=Scope.MV)
-        set_params[name] = SetParameter(value=value, param=param)
-    return set_params, unset_params
 
 
 def _identify_transform_fn_variant(fn: TransformFn) -> type[TransformFn]:
