@@ -219,135 +219,12 @@ class NgenBase(ModelExec):
 
 
 class NgenExplicit(NgenBase):
-
     strategy: Literal[NgenStrategy.explicit] = NgenStrategy.explicit
-
-    def __init__(self, **kwargs):
-        #Let pydantic work its magic
-        super().__init__(**kwargs)
-        #now we work ours
-        start_t = self.ngen_realization.time.start_time
-        end_t = self.ngen_realization.time.end_time
-        #Setup each calibration catchment
-        for id, catchment in self.ngen_realization.catchments.items():
-
-            if hasattr(catchment, 'calibration'):
-                try:
-                    fabric = self._catchment_hydro_fabric.loc[id]
-                except KeyError:
-                    continue
-                try:
-                    nwis = self._x_walk[id]
-                except KeyError:
-                    raise(RuntimeError(f"Cannot establish mapping of catchment {id} to nwis location in cross walk"))
-                try:
-                    nexus_data = self._nexus_hydro_fabric.loc[fabric['toid']]
-                except KeyError:
-                    raise(RuntimeError(f"No suitable nexus found for catchment {id}"))
-
-                #establish the hydro location for the observation nexus associated with this catchment
-                location = NWISLocation(nwis, nexus_data.name, nexus_data.geometry)
-                nexus = Nexus(nexus_data.name, location, (), Catchment(id, {}))
-                output_var = catchment.formulations[0].params.main_output_variable
-                #read params from the realization calibration definition
-                params = {model:[Parameter(**p) for p in params] for model, params in catchment.calibration.items()}
-                params = _map_params_to_realization(params, catchment)
-                #TODO define these extra params in the realization config and parse them out explicity per catchment, cause why not?
-                eval_params = self.eval_params.copy()
-                eval_params.id = id
-                self._catchments.append(CalibrationCatchment(self.workdir, id, nexus, start_t, end_t, fabric, output_var, eval_params, params))
 
 
 class NgenIndependent(NgenBase):
-    # TODO Error if not routing block in ngen_realization
     strategy: Literal[NgenStrategy.independent] = NgenStrategy.independent
     params: Mapping[str, Parameters] #required in this case...
-
-    def __init__(self, **kwargs):
-        #Let pydantic work its magic
-        super().__init__(**kwargs)
-        # FIXME cannot strip all global params cause things like sloth depend on them
-        # but the global params may have defaults in place that are not the same as the requested
-        # calibration params.  This shouldn't be an issue since each catchment overrides the global config
-        # and it won't actually be used, but the global config definition may not be correct.
-        #self._strip_global_params()
-        #now we work ours
-        start_t = self.ngen_realization.time.start_time
-        end_t = self.ngen_realization.time.end_time
-        #Setup each calibration catchment
-        catchments = []
-        eval_nexus = []
-        catchment_realizations = {}
-        g_conf = self.ngen_realization.global_config.copy(deep=True).dict(by_alias=True)
-        for id in self._catchment_hydro_fabric.index:
-            #Copy the global configuration into each catchment
-            catchment_realizations[id] = CatchmentRealization(**g_conf)
-            #Need to fix the forcing definition or ngen will not work
-            #for individual catchment configs, it doesn't apply pattern resolution
-            #and will read the directory `path` key as the file key and will segfault
-            path = catchment_realizations[id].forcing.path
-            pattern = catchment_realizations[id].forcing.file_pattern
-            catchment_realizations[id].forcing.file_pattern = None
-            # case when we have a pattern
-            if pattern is not None:
-                pattern = pattern.replace("{{id}}", id)
-                pattern = re.compile(pattern.replace("{{ID}}", id))
-                for f in path.iterdir():
-                    if pattern.match(f.name):
-                        catchment_realizations[id].forcing.path = f.resolve()
-
-        self.ngen_realization.catchments = catchment_realizations
-
-        for id, catchment in self.ngen_realization.catchments.items():#data['catchments'].items():
-            try:
-                fabric = self._catchment_hydro_fabric.loc[id]
-            except KeyError: # This probaly isn't strictly required since we built these from the index
-                continue
-            try:
-                nexus_data = self._nexus_hydro_fabric.loc[fabric['toid']]
-            except KeyError:
-                raise(RuntimeError(f"No suitable nexus found for catchment {id}"))
-            nwis = None
-            try:
-                nwis = self._x_walk.loc[id.replace('cat', 'wb')]
-            except KeyError:
-                try:
-                    nwis = self._x_walk.loc[id]
-                except KeyError:
-                    nwis = None
-            if nwis is not None:
-                #establish the hydro location for the observation nexus associated with this catchment
-                location = NWISLocation(nwis, nexus_data.name, nexus_data.geometry)
-                nexus = Nexus(nexus_data.name, location, (), Catchment(id, {}))
-                eval_nexus.append( nexus ) # FIXME why did I make this a tuple???
-            else:
-                #in this case, we don't care if all nexus are observable, just need one downstream
-                #FIXME use the graph to work backwards from an observable nexus to all upstream catchments
-                #and create independent "sets"
-                nexus = Nexus(nexus_data.name, None, (), Catchment(id, {}))
-            #FIXME pick up params per catchmment somehow???
-            params = _map_params_to_realization(self.params, catchment)
-            catchments.append(AdjustableCatchment(self.workdir, id, nexus, params))
-
-        if self.eval_feature:
-            for n in eval_nexus:
-                wb = self._flowpath_hydro_fabric[ self._flowpath_hydro_fabric['toid'] == n.id ]
-                key = wb.iloc[0].name
-                if key == self.eval_feature:
-                    eval_nexus = [n]
-                    break
-
-        if len(eval_nexus) != 1:
-            raise RuntimeError( "Currently only a single nexus in the hydrfabric can be gaged, set the eval_feature key to pick one.")
-        self._catchments.append(CalibrationSet(catchments, eval_nexus[0], self._plugin_manager.hook, start_t, end_t, self.eval_params))
-
-    def _strip_global_params(self) -> None:
-        module = self.ngen_realization.global_config.formulations[0].params
-        if isinstance(module, MultiBMI):
-            for m in module.modules:
-                m.params.model_params = None
-        else:
-            module.model_params = None
 
 
 class NgenUniform(NgenBase):
@@ -355,20 +232,9 @@ class NgenUniform(NgenBase):
         Uses a global ngen configuration and permutes just this global parameter space
         which is applied to each catchment in the hydrofabric being simulated.
     """
-    # TODO Error if not routing block in ngen_realization
     strategy: Literal[NgenStrategy.uniform] = NgenStrategy.uniform
     params: Mapping[str, Parameters] #required in this case...
 
-    def __init__(self, **kwargs):
-        #Let pydantic work its magic
-        super().__init__(**kwargs)
-        #now we work ours
-        start_t = self.ngen_realization.time.start_time
-        end_t = self.ngen_realization.time.end_time
-
-        if len(eval_nexus) != 1:
-            raise RuntimeError("Currently only a single nexus in the hydrfabric can be gaged, set the eval_feature key to pick one.")
-        self._catchments.append(UniformCalibrationSet(eval_nexus=eval_nexus[0], hooks=self._plugin_manager.hook, start_time=start_t, end_time=end_t, eval_params=self.eval_params, params=params))
 
 class Ngen(BaseModel, Configurable, smart_union=True):
     __root__: Union[NgenExplicit, NgenIndependent, NgenUniform] = Field(discriminator="strategy")
@@ -383,36 +249,8 @@ class Ngen(BaseModel, Configurable, smart_union=True):
         """convenience method that returns the underlying __root__ instance"""
         return self.__root__
 
-    #proxy methods for model
-    @property
-    def adjustables(self):
-        return self.__root__._catchments
-
-    @property
-    def strategy(self):
-        return self.__root__.strategy
-
-    def restart(self) -> int:
-        starts = []
-        for catchment in self.adjustables:
-            starts.append(catchment.restart())
-        if starts and all( x == starts[0] for x in starts):
-            #if everyone agress on the iteration...
-            return starts[0]
-        else:
-            #starts is empty or someone disagress on the starting iteration...
-            return 0
-
-    @property
-    def type(self):
-        return self.__root__.type
-
     def resolve_paths(self, relative_to: Path | None=None):
         """resolve any possible relative paths in the realization
         """
         if self.__root__.ngen_realization != None:
             self.__root__.ngen_realization.resolve_paths(relative_to)
-
-    @property
-    def best_params(self):
-        return self.__root__.eval_params.best_params
