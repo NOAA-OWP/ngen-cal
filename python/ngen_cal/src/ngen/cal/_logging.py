@@ -1,12 +1,10 @@
 from __future__ import annotations
 
+import atexit
 import logging
 import logging.config
 import logging.handlers
-import queue
-import weakref
-
-import typing_extensions as typing
+import typing
 
 _LOG_NAME: typing.Final = "ngen_cal"
 log = logging.getLogger(_LOG_NAME)
@@ -68,7 +66,7 @@ def configure_logging(level: str | int = logging.INFO) -> None:
                 "backupCount": 3,
             },
             QUEUE_HANDLER: {
-                "()": BackportQueueHandler,
+                "class": "logging.handlers.QueueHandler",
                 "handlers": ["ngen_cal_stderr", "ngen_cal_file"],
                 "respect_handler_level": True,
             },
@@ -88,78 +86,35 @@ def configure_logging(level: str | int = logging.INFO) -> None:
     }
     logging.config.dictConfig(logging_config)
 
-    queue_handler = get_handler(QUEUE_HANDLER)
-    queue_handler = typing.cast(BackportQueueHandler, queue_handler)
-    # start background thread that handles logging.
-    # the logging module's shutdown() mechanics will handle closing the thread.
-    queue_handler.start()
-
-
-# TODO: (python>=3.12) drop for logging.handlers.QueueHandler
-class BackportQueueHandler(logging.handlers.QueueHandler):
-    """
-    Backport of python>=3.12's logging.handlers.QueueHandler.
-    Must call `start()` method to start background thread.
-    You can call manually `stop()` the thread.
-    However, prefer the logging module's shutdown logic which calls `close()`.
-    """
-
-    def __init__(
-        self,
-        handlers: list[str | logging.Handler],
-        respect_handler_level: bool = False,
-    ) -> None:
-        super().__init__(queue.Queue(-1))
-        # initialize first b.c. setting up the listener may fail leading to an
-        # exception when trying to lookup the instance method.
-        self._thread_finalizer: weakref.finalize | None = None
-
-        self.listener = logging.handlers.QueueListener(
-            self.queue,
-            *[get_handler(h) for h in handlers],
-            respect_handler_level=respect_handler_level,
+    def setup_queue_handler() -> None:
+        queue_handler = logging.getHandlerByName(QUEUE_HANDLER)
+        assert isinstance(queue_handler, logging.handlers.QueueHandler), (
+            "dictConfig should attach a QueueHandler"
         )
+        queue_listener = queue_handler.listener
+        assert queue_listener is not None, "dictConfig should attach a listener"
+        # start background thread that handles logging.
+        queue_listener.start()
 
-    def start(self) -> None:
-        if self._thread_finalizer is not None and self._thread_finalizer.alive:
-            # already alive
-            return
-        # start background thread
-        self.listener.start()
-        # MUST NOT reference `self`, or the handler could never be collected.
-        self._thread_finalizer = weakref.finalize(self, self.listener.stop)
+        # the logging module's shutdown() mechanics will NOT handle closing the
+        # listener's thread. shut it down on exit.
+        atexit.register(queue_listener.stop)
 
-    def stop(self) -> None:
-        if self._thread_finalizer is not None:
-            # stop background thread; fine if called multiple times.
-            self._thread_finalizer()
-
-    @typing.override
-    def close(self) -> None:
-        self.stop()
-        super().close()
+    setup_queue_handler()
 
 
 def get_handler(handler: str | logging.Handler) -> logging.Handler:
     if isinstance(handler, str):
-        if (instance := get_handler_by_name(handler)) is not None:
+        if (instance := logging.getHandlerByName(handler)) is not None:
             return instance
         raise ValueError(f"Unable to add handler {handler!r}")
     return handler
 
 
-def get_handler_by_name(name: str) -> logging.Handler | None:
-    try:
-        # TODO: (python>=3.12) replace with:
-        return logging.getHandlerByName(name)  # ty: ignore[missing-attribute]
-    except AttributeError:
-        return logging._handlers.get(name)  # ty: ignore[missing-attribute]
-
-
 def get_level(level: int | str) -> int:
     if isinstance(level, int):
         return level
-    code = logging.getLevelName(level.upper())
+    code = logging.getLevelNamesMapping().get(level.upper())
     if not isinstance(code, int):
         raise TypeError(f"Unknown log level: {level!r}")
     return code
