@@ -4,10 +4,11 @@ import logging
 import os
 
 #Typing, datamodel
-from pydantic import BaseModel, Field, DirectoryPath, validator
+from pydantic import env_settings
+from pydantic import Field, DirectoryPath, validator, BaseSettings, BaseModel
 from pathlib import Path
 from typing_extensions import Literal
-from typing import Any, Dict, Optional, List, Union
+from typing import Any, Dict, Optional, List, Union, Final
 from types import ModuleType, FunctionType
 
 #local components for composing configuration
@@ -16,13 +17,7 @@ from .model import PosInt
 from .ngen import Ngen
 from .utils import PyObjectOrModule, type_as_import_string
 
-import logging
-logging.basicConfig(
-    level=logging.DEBUG,
-    format="%(asctime)s,%(msecs)d %(levelname)s: %(message)s",
-    datefmt="%H:%M:%S")
-
-class General(BaseModel):
+class General(BaseSettings):
     """
         General ngen-cal configuration requirements
     """
@@ -35,14 +30,16 @@ class General(BaseModel):
     workdir: DirectoryPath = Path("./")
     name: str = "ngen-calibration"
     #Optional fields
-    log: Optional[bool] = False
+    log: bool = False
+    log_level: Literal["CRITICAL", "ERROR", "WARNING", "INFO", "DEBUG"] = "INFO"
     parameter_log_file: Optional[Path]
     objective_log_file: Optional[Path]
     random_seed: Optional[int]
     plugins: List[PyObjectOrModule] = Field(default_factory=list)
     plugin_settings: Dict[str, Dict[str, Any]] = Field(default_factory=dict)
 
-    class Config(BaseModel.Config):
+    class Config(BaseSettings.Config):
+        env_prefix: str = "ngen_cal_"
         # properly serialize plugins
         json_encoders = {
             type: type_as_import_string,
@@ -50,8 +47,19 @@ class General(BaseModel):
             FunctionType: type_as_import_string,
         }
 
+        @classmethod
+        def customise_sources(
+            cls,
+            init_settings: env_settings.SettingsSourceCallable,
+            env_settings: env_settings.SettingsSourceCallable,
+            file_secret_settings: env_settings.SettingsSourceCallable,
+        ) -> tuple[env_settings.SettingsSourceCallable, ...]:
+            """prefer env settings first"""
+            return env_settings, init_settings, file_secret_settings
+
     @validator("restart", always=True)
     def _handle_restart_from_env_var(cls, value: bool) -> bool:
+        # backwards compatibility
         env = os.environ.get("restart", "false").lower() in ("1", "true", "on")
         if env:
             print("restart environment variable set")
