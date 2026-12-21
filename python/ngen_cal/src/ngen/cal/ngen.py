@@ -103,7 +103,7 @@ def _split_calibrated_and_derived_parameters(
     calib_params = collections.defaultdict(list)
     for model, params in parameters.items():
         for param in params:
-            if param.scope == Scope.Bmi:
+            if param.scope == Scope.MV:
                 derived_params[model].append(param)
             else:
                 calib_params[model].append(param)
