@@ -95,6 +95,10 @@ class PathPair(AbstractPathPairMixin[T], Path, Generic[T]):
         self._writer = writer  # type: ignore
         return self
 
+    def __init__(self, *args, **kwargs) -> None:
+        if sys.version_info >= (3, 12):
+            super().__init__(*args)
+
     @classmethod
     def with_object(
         cls,
@@ -330,6 +334,10 @@ class PathPairCollection(AbstractPathPairCollectionMixin[T], Path, Generic[T]):
         self._writer = writer
         self._pattern = pattern
         return self
+
+    def __init__(self, *args, **kwargs) -> None:
+        if sys.version_info >= (3, 12):
+            super().__init__(*args)
 
     @staticmethod
     def _get_id(
