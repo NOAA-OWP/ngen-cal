@@ -32,9 +32,9 @@ jobs:
     - name: Lint with flake8
       run: |
         # stop the build if there are Python syntax errors or undefined names
-        uvx flake8 ./python/ngen_cal --count --select=E9,F63,F7,F82 --show-source --statistics
+        uvx flake8 ./python/ngen_init_config --count --select=E9,F63,F7,F82 --show-source --statistics
         # exit-zero treats all errors as warnings. The GitHub editor is 127 chars wide
-        uvx flake8 ./python/ngen_cal --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
+        uvx flake8 ./python/ngen_init_config --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
 
     - name: Installing ngen_init_config in python virtual environment
       run: |
