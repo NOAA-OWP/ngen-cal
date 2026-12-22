@@ -40,48 +40,6 @@ class NgenStrategy(str, Enum):
     explicit = "explicit"
     independent = "independent"
 
-def _params_as_df(params: Mapping[str, Parameters], name: str = None):
-    def as_df(mod_name: str, ps: Parameters) -> pd.DataFrame:
-        df = pd.DataFrame([p.dict(by_alias=True, exclude={'scope', 'transform', 'transform_args'}) for p in ps])
-        df['model'] = mod_name
-        return df
-
-    if not name:
-        dfs = []
-        for mod_name, ps in params.items():
-            df = as_df(mod_name, ps)
-            dfs.append(df)
-        df = pd.concat(dfs)
-        # Copy the parameter column and use it as the index
-        # The param -> model relation has to be maintained for writing back
-        # to specific model components later
-        df['p'] = df['param']
-        return df.set_index('p')
-    else:
-        ps = params.get(name, [])
-        df = as_df(name, ps)
-        if ps:
-            df['p'] = df['param']
-            return df.set_index('p')
-        else:
-            return df
-
-def _map_params_to_realization(params: Mapping[str, Parameters], realization: Realization):
-    # Since params are mapped by model name, we can track the model/param relationship
-    # in the dataframe to reconstruct each models parameters indepndently
-    # with a unique parameter index build in _params_as_df, this supports multi-model
-    # parameters with a key distinction --
-    # WARNING parameters with the _exact_ same name between two models will be exposed
-    # as two parameters in the parameter space, but will always share the same value
-    module = realization.formulations[0].params
-
-    if isinstance(module, MultiBMI):
-        dfs = []
-        for m in module.modules:
-            dfs.append(_params_as_df(params, m.params.model_name))
-        return pd.concat(dfs)
-    else:
-        return _params_as_df(params, module.model_name)
 
 class _HFVersion(enum.Enum):
     HF_2_0 = enum.auto()
@@ -486,88 +444,6 @@ class NgenBase(ModelExec):
                 "ngen realization `output_root` field is not supported by ngen.cal. will be removed in future; see https://github.com/NOAA-OWP/ngen-cal/issues/150"
             )
 
-    def update_config(self, i: int, params: pd.DataFrame, id: str | None = None, path=Path("./")):
-        """_summary_
-
-        Args:
-            i (int): _description_
-            params (pd.DataFrame): _description_
-            id (str): _description_
-        """
-        if id is None: #Update global
-            module = self.ngen_realization.global_config.formulations[0].params
-        else: #update specific catchment
-            module = self.ngen_realization.catchments[id].formulations[0].params
-
-        def build_ngen_module_param_mapping(
-            mod_name: str,
-            parameter_space: dict[str, float],
-            cal_params: Mapping[str, Parameters],
-            derived_params: Mapping[str, Parameters],
-        ) -> dict[str, float]:
-            import itertools
-            mod_calib_params = cal_params.get(mod_name, [])
-            mod_derived_params = derived_params.get(mod_name, [])
-
-            return apply_transforms(
-                parameter_space, itertools.chain(mod_calib_params, mod_derived_params)
-            )
-
-        calib_params = self.params or {}
-        derived_params = self._derived_params or {}
-
-        bmi_params: list[dict[str, str | float]] = []
-        def add_bmi_params(model_name: str, params: dict[str, float]) -> None:
-            bmi_params.extend(
-                [
-                    {"model": model_name, "param": param, "value": value}
-                    for param, value in params.items()
-                ]
-            )
-
-        groups = params.set_index('param').groupby('model')
-        if isinstance(module, MultiBMI):
-            for m in module.modules:
-                name = m.params.model_name
-                if name in groups.groups:
-                    p = groups.get_group(name)
-                    param_values = p[str(i)].to_dict()
-                    param_mapping = build_ngen_module_param_mapping(
-                        name, param_values, calib_params, derived_params
-                    )
-                    m.params.model_params = param_mapping
-                    add_bmi_params(name, param_mapping)
-
-        else:
-            name = module.model_name
-            p = groups.get_group(name)
-            param_values = p[str(i)].to_dict()
-            param_mapping = build_ngen_module_param_mapping(
-                name, param_values, calib_params, derived_params
-            )
-            module.model_params = param_mapping
-            add_bmi_params(name, param_mapping)
-
-        with open(path/self.realization.name, 'w') as fp:
-            fp.write( self.ngen_realization.json(by_alias=True, exclude_none=True, indent=4))
-
-        bmi_params_df = pd.DataFrame(bmi_params)
-        # write parameter values set over bmi to file
-        self.log_bmi_parameter_space(i, id, bmi_params_df, path)
-        # Cleanup any t-route parquet files between runs
-        # TODO this may not be _the_ best place to do this, but for now,
-        # it works, so here it be...
-        import itertools
-        to_remove = (
-            # Path(path).glob("troute_output_*.*"),
-            # Path(path).glob("flowveldepth_*.*"),
-            Path(path).glob("*NEXOUT.parquet"),
-            # ngen files
-            # Path(path).glob("cat-*.csv"),
-            # Path(path).glob("nex-*_output.csv"),
-        )
-        for file in itertools.chain(*to_remove):
-            file.unlink()
 
     @staticmethod
     def bmi_parameter_space_filename(id: str | None) -> Path:
@@ -655,19 +531,6 @@ class NgenExplicit(NgenBase):
                 eval_params.id = id
                 self._catchments.append(CalibrationCatchment(self.workdir, id, nexus, start_t, end_t, fabric, output_var, eval_params, params))
 
-    def update_config(self, i: int, params: pd.DataFrame, id: str, **kwargs):
-        """_summary_
-
-        Args:
-            i (int): _description_
-            params (pd.DataFrame): _description_
-            id (str): _description_
-        """
-
-        if id is None:
-            raise RuntimeError("NgenExplicit calibration must recieve an id to update, not None")
-
-        super().update_config(i, params, id, **kwargs)
 
 class NgenIndependent(NgenBase):
     # TODO Error if not routing block in ngen_realization
@@ -779,7 +642,6 @@ class NgenUniform(NgenBase):
 
         if len(eval_nexus) != 1:
             raise RuntimeError("Currently only a single nexus in the hydrfabric can be gaged, set the eval_feature key to pick one.")
-        params = _params_as_df(self.params)
         self._catchments.append(UniformCalibrationSet(eval_nexus=eval_nexus[0], hooks=self._plugin_manager.hook, start_time=start_t, end_time=end_t, eval_params=self.eval_params, params=params))
 
 class Ngen(BaseModel, Configurable, smart_union=True):
@@ -790,8 +652,6 @@ class Ngen(BaseModel, Configurable, smart_union=True):
         return self.__root__.get_args()
     def get_binary(self) -> str:
         return self.__root__.get_binary()
-    def update_config(self, *args, **kwargs):
-        return self.__root__.update_config(*args, **kwargs)
 
     def unwrap(self) -> NgenBase:
         """convenience method that returns the underlying __root__ instance"""
