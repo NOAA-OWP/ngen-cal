@@ -18,6 +18,7 @@ class Algorithm(str, Enum):
     """
     dds = "dds"
     pso = "pso"
+    gwo = "gwo"
 
 class Objective(str, Enum):
     """Enumeration of supported search algorithms
