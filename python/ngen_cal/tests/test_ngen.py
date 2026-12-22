@@ -1,7 +1,12 @@
-import pathlib
+from __future__ import annotations
 
-import pytest
+import pathlib
+import typing
+
+import pandas as pd
 import pydantic
+import pytest
+
 from ngen.cal.ngen import (
     Ngen,
     NgenBase,
@@ -10,6 +15,14 @@ from ngen.cal.ngen import (
     NgenStrategy,
     NgenUniform,
 )
+from ngen.cal.run_log import (
+    read_decision_variables_log,
+    read_model_variables_log,
+    update_decision_variables_log,
+    update_model_variables_log,
+    variables_dataframe,
+)
+from ngen.cal.variable import VarID
 
 
 def test_NgenExplicit_strategy_default_value():
@@ -42,36 +55,71 @@ def test_NgenBase_verify_realization(ngen_config: Ngen):
         Ngen.parse_obj(dict(config))
 
 
-def test_log_bmi_parameter_space(tmp_path: pathlib.Path):
-    import pandas as pd
+parameter_space_logging_fns = [
+    (update_decision_variables_log, read_decision_variables_log),
+    (update_model_variables_log, read_model_variables_log),
+]
+
+
+@pytest.mark.parametrize("update_fn, read_fn", parameter_space_logging_fns)
+def test_log_variable_space(
+    tmp_path: pathlib.Path,
+    update_fn: typing.Callable[[pathlib.Path, pd.DataFrame, int], pd.DataFrame],
+    read_fn: typing.Callable[[pathlib.Path], pd.DataFrame],
+):
+    from ngen.cal.parameter import Uniform
 
     iteration = 0
-    space_id = None
-    path = tmp_path / NgenBase.bmi_parameter_space_filename(space_id)
-    params = pd.DataFrame({"model": ["test"], "param": ["p"], "value": [1]})
-    NgenBase.log_bmi_parameter_space(
-        i=iteration, id=space_id, params_df=params, path=tmp_path
+    MODEL = "test"
+    zone = Uniform()
+    vars = [VarID(name="p", model=MODEL, zone=zone).with_value(1)]
+    params = variables_dataframe(vars)
+    _ = update_fn(tmp_path, params, iteration)
+    expect = pd.DataFrame(
+        [
+            {
+                "model": var.model,
+                "param": var.name,
+                "zone": var.zone.as_str(),
+                str(iteration): var.value,
+            }
+            for var in vars
+        ]
     )
-    expect = pd.DataFrame({"model": ["test"], "param": ["p"], str(iteration): [1]})
-    got = pd.read_parquet(path)
+
+    got = read_fn(tmp_path)
     assert got.equals(expect)
 
 
-def test_log_bmi_parameter_space_warns(tmp_path: pathlib.Path):
-    import pandas as pd
+@pytest.mark.parametrize("update_fn, read_fn", parameter_space_logging_fns)
+def test_log_variable_space_warns(
+    tmp_path: pathlib.Path,
+    update_fn: typing.Callable[[pathlib.Path, pd.DataFrame, int], pd.DataFrame],
+    read_fn: typing.Callable[[pathlib.Path], pd.DataFrame],
+):
+    from ngen.cal.parameter import Uniform
 
     iteration = 0
-    space_id = None
-    path = tmp_path / NgenBase.bmi_parameter_space_filename(space_id)
-    params = pd.DataFrame({"model": ["test"], "param": ["p"], "value": [1]})
-    NgenBase.log_bmi_parameter_space(
-        i=iteration, id=space_id, params_df=params, path=tmp_path
-    )
-    new = pd.DataFrame({"model": ["test"], "param": ["p"], "value": [2]})
+    MODEL = "test"
+    zone = Uniform()
+    vars = [VarID(name="p", model=MODEL, zone=zone).with_value(1)]
+    params = variables_dataframe(vars)
+    _ = update_fn(tmp_path, params, iteration)
+
+    vars = [v.id.with_value(2) for v in vars]
+    new = variables_dataframe(vars)
     with pytest.warns(UserWarning):
-        NgenBase.log_bmi_parameter_space(
-            i=iteration, id=space_id, params_df=new, path=tmp_path
-        )
-    expect = pd.DataFrame({"model": ["test"], "param": ["p"], str(iteration): [2]})
-    got = pd.read_parquet(path)
+        _ = update_fn(tmp_path, new, iteration)
+    expect = pd.DataFrame(
+        [
+            {
+                "model": var.model,
+                "param": var.name,
+                "zone": var.zone.as_str(),
+                str(iteration): var.value,
+            }
+            for var in vars
+        ]
+    )
+    got = read_fn(tmp_path)
     assert got.equals(expect)

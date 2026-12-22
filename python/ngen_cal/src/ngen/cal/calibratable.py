@@ -76,26 +76,6 @@ class Adjustable(ABC):
         """
         pass
 
-    @property
-    def check_point_file(self) -> Path:
-        """
-            Filename checkpoint files are saved to
-        """
-        return Path(f'ngen_cal_{self.id}_parameter_df_state.parquet')
-
-    def check_point(self, iteration: int, info: JobMeta) -> None:
-        """
-            Save calibration information
-        """
-        path = info.workdir
-        self.df.to_parquet(path/self.check_point_file)
-
-    def load_df(self, path: Path) -> None:
-        """
-            Load saved calibration information
-        """
-        self._df = read_parquet(path/self.check_point_file)
-
     def restart(self) -> None:
             self.load_df('./')
 

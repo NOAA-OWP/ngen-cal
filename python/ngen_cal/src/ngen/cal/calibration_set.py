@@ -72,13 +72,6 @@ class CalibrationSet(Evaluatable):
     def observed(self, df):
         self._observed = df
 
-    def check_point(self, iteration: int, info: JobMeta) -> None:
-        """
-            Save calibration information
-        """
-        for adjustable in self.adjustables:
-            adjustable.df.to_parquet(info.workdir/adjustable.check_point_file)
-
     def restart(self) -> int:
         try:
             for adjustable in self.adjustables:
@@ -114,11 +107,6 @@ class UniformCalibrationSet(CalibrationSet, Adjustable):
     #update handled in meta, TODO remove this method???
     def update_params(self, iteration: int) -> None:
         pass
-
-    #Override this file name
-    @property
-    def check_point_file(self) -> Path:
-        return Path(f'ngen_cal_{self._eval_nexus.id}_parameter_df_state.parquet')
 
     def restart(self):
         try:
