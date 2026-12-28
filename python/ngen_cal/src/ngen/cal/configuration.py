@@ -23,6 +23,7 @@ class General(BaseSettings):
     #required fields
     strategy: Union[Estimation, Sensitivity] = Field(discriminator='type')
     iterations: int
+    max_workers: int = 1
     #Fields with reasonable defaults
     restart: bool = False
     start_iteration: PosInt = 0

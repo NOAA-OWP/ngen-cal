@@ -52,6 +52,11 @@ general:
   # Name of the objective function log file, defaults to `name`_objective.txt
   #objective_log_file: null
 
+  max_workers: 1
+  # upper bound for the number of concurrent ngen processes running.
+  # setting this greater than 1 will run optimization algorithms in parallel if
+  # supported.
+
   #iteration control
   # In general, the start iteration should probably always be 0
   # if `restart: true`, this is overridden by the detected existing iterations saved
