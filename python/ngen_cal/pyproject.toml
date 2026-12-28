@@ -15,19 +15,19 @@ classifiers = [
     "Intended Audience :: Education",
     "Intended Audience :: Science/Research",
     "License :: Free To Use But Restricted",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
-    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Programming Language :: Python :: 3.15",
     "Topic :: Scientific/Engineering :: Hydrology",
     "Operating System :: OS Independent",
 ]
-requires-python = ">=3.9"
+requires-python = ">=3.12"
 dependencies = [
     "pluggy",
     "pydantic<2",
     "pandas>=1.1.2",
     "geopandas",
-    'fiona<1.10.0; python_version < "3.9"',
     "matplotlib",
     "hydrotools.metrics",
     "hydrotools.nwis_client",
@@ -40,6 +40,8 @@ dependencies = [
     "hypy @ git+https://github.com/noaa-owp/hypy@master#egg=hypy&subdirectory=python",
     "ngen_config @ git+https://github.com/noaa-owp/ngen-cal@master#egg=ngen_config&subdirectory=python/ngen_conf",
     "pyyaml",
+    "mealpy",
+    "typing_extensions",
 ]
 dynamic = ["version"]
 readme = "README.md"
