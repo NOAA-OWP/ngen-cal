@@ -15,10 +15,10 @@ def test_split_calibrated_and_derived_parameters():
                 param="both", min=-1, max=1, init=0, scope=parameter.Scope.Both
             ),
             parameter.Parameter(
-                param="cal", min=-1, max=1, init=0, scope=parameter.Scope.Cal
+                param="dv", min=-1, max=1, init=0, scope=parameter.Scope.DV
             ),
             parameter.Parameter(
-                param="bmi", min=-1, max=1, init=0, scope=parameter.Scope.Bmi
+                param="mv", min=-1, max=1, init=0, scope=parameter.Scope.MV
             ),
         ],
     }
@@ -30,14 +30,14 @@ def test_split_calibrated_and_derived_parameters():
                 param="both", min=-1, max=1, init=0, scope=parameter.Scope.Both
             ),
             parameter.Parameter(
-                param="cal", min=-1, max=1, init=0, scope=parameter.Scope.Cal
+                param="dv", min=-1, max=1, init=0, scope=parameter.Scope.DV
             ),
         ],
     }
     expect_derived = {
         "mod_b": [
             parameter.Parameter(
-                param="bmi", min=-1, max=1, init=0, scope=parameter.Scope.Bmi
+                param="mv", min=-1, max=1, init=0, scope=parameter.Scope.MV
             ),
         ]
     }
@@ -57,7 +57,7 @@ def test_parameters():
     values = {
         "both": 0.5,
         "both_double": 0.7,
-        "cal": 1,
+        "dv": 1,
     }
     parameters = {
         "mod_b": [
@@ -73,19 +73,19 @@ def test_parameters():
                 transform=lambda x: x * 2,
             ),
             parameter.Parameter(
-                param="cal", min=-1, max=1, init=0, scope=parameter.Scope.Cal
+                param="dv", min=-1, max=1, init=0, scope=parameter.Scope.DV
             ),
             parameter.Parameter(
-                param="bmi", min=-1, max=1, init=0, scope=parameter.Scope.Bmi
+                param="mv", min=-1, max=1, init=0, scope=parameter.Scope.MV
             ),
             parameter.Parameter(
-                param="cal_double",
+                param="mv_double",
                 min=-1,
                 max=1,
                 init=0,
-                scope=parameter.Scope.Bmi,
+                scope=parameter.Scope.MV,
                 transform=double,
-                transform_args={"source": "cal"},
+                transform_args={"source": "dv"},
             ),
         ],
     }
@@ -93,8 +93,8 @@ def test_parameters():
     expect = {
         "both": 0.5,
         "both_double": 1.4,
-        "bmi": 0,
-        "cal_double": 2,
+        "mv": 0,
+        "mv_double": 2,
     }
     calibrated, derived = ngen._split_calibrated_and_derived_parameters(parameters)
     import itertools

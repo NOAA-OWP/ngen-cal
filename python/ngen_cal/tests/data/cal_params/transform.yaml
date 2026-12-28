@@ -30,12 +30,12 @@
       "max": 100
       "min": 0.1
       "name": "nom::cal"
-      "scope": "cal"
+      "scope": "dv"
     - "init": 1
       "max": 5
       "min": 0.18
       "name": "nom::bmi"
-      "scope": "bmi"
+      "scope": "mv"
       "transform": "transforms.derive"
       "transform_args":
         "source": nom::cal
@@ -49,12 +49,12 @@
       "max": 100
       "min": 0.1
       "name": "topmodel::cal"
-      "scope": "cal"
+      "scope": "dv"
     - "init": 1
       "max": 5
       "min": 0.18
       "name": "topmodel::bmi"
-      "scope": "bmi"
+      "scope": "mv"
       "transform": "transforms.derive"
       "transform_args":
         "source": topmodel::cal
