@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import typing
 
-import ngen.cal.ngen as ngen
+import ngen.cal.search_space as search_space
+import ngen.cal.variable as variable
 import ngen.cal.parameter as parameter
 
 
@@ -42,7 +43,9 @@ def test_split_calibrated_and_derived_parameters():
         ]
     }
 
-    calibrated, derived = ngen._split_calibrated_and_derived_parameters(parameters)
+    calibrated, derived = search_space.partition_into_decision_and_model_variables(
+        parameters
+    )
     assert calibrated == expect_calibrated
     assert derived == expect_derived
 
@@ -54,13 +57,15 @@ def double(
 
 
 def test_parameters():
-    values = {
-        "both": 0.5,
-        "both_double": 0.7,
-        "dv": 1,
-    }
+    MODEL = "mod_b"
+    zone = parameter.Uniform()
+    values = [
+        variable.VarID(name="both", model=MODEL, zone=zone).with_value(0.5),
+        variable.VarID(name="both_double", model=MODEL, zone=zone).with_value(0.7),
+        variable.VarID(name="dv", model=MODEL, zone=zone).with_value(1),
+    ]
     parameters = {
-        "mod_b": [
+        MODEL: [
             parameter.Parameter(
                 param="both", min=-1, max=1, init=0, scope=parameter.Scope.Both
             ),
@@ -91,22 +96,27 @@ def test_parameters():
     }
 
     expect = {
-        "both": 0.5,
-        "both_double": 1.4,
-        "mv": 0,
-        "mv_double": 2,
+        variable.VarID(name="both", model=MODEL, zone=zone).with_value(0.5),
+        variable.VarID(name="both_double", model=MODEL, zone=zone).with_value(1.4),
+        variable.VarID(name="mv", model=MODEL, zone=zone).with_value(0),
+        variable.VarID(name="mv_double", model=MODEL, zone=zone).with_value(2),
     }
-    calibrated, derived = ngen._split_calibrated_and_derived_parameters(parameters)
+    calibrated, derived = search_space.partition_into_decision_and_model_variables(
+        parameters
+    )
     import itertools
     import collections
 
     mods = collections.ChainMap(calibrated, derived)
-    out = {}
+    out = set()
     for mod in mods:
-        params = itertools.chain(calibrated.get(mod, []) + derived.get(mod, []))
+        params = [
+            variable.Var(model=mod, parameter=p)
+            for p in itertools.chain(calibrated.get(mod, []) + derived.get(mod, []))
+        ]
         # NOTE: each transformation only has access to parameters of the same model
         #       or, should we just give them the whole parameter space?
-        ps = parameter.apply_transforms(values, params)
+        ps = search_space.apply_transforms(values, params)
         out.update(ps)
     assert out == expect
 
@@ -158,22 +168,30 @@ def test_parameter_application():
     ) -> dict[str, typing.Any | parameter.TransformFn]:
         return {"fn": f, **kwargs}
 
+    MODEL = "mod"
+    zone = parameter.Uniform()
+
     def param(
         name: str,
         transform: parameter.TransformFn | None = None,
         transform_args: dict[str, typing.Any] | None = None,
-    ) -> parameter.Parameter:
-        return parameter.Parameter(
-            param=name,
-            min=0,
-            max=1,
-            init=0.5,
-            transform=transform,
-            transform_args=transform_args,
+    ) -> variable.Var:
+        return variable.Var(
+            model=MODEL,
+            parameter=parameter.Parameter(
+                param=name,
+                min=0,
+                max=1,
+                init=0.5,
+                transform=transform,
+                transform_args=transform_args,
+            ),
         )
 
     expect_value = 0.42
-    expect = {"p": expect_value}
+    expect = [
+        variable.VarID(name="p", model=MODEL, zone=zone).with_value(expect_value),
+    ]
     transforms: list[dict[str, typing.Any | parameter.TransformFn]] = [
         fn(value),
         fn(transform),
@@ -186,5 +204,5 @@ def test_parameter_application():
         fn: parameter.TransformFn = tf.pop("fn")
         p = param(name="p", transform=fn, transform_args=tf)
         params = [p]
-        tfs = parameter.apply_transforms(expect, params)
+        tfs = search_space.apply_transforms(expect, params)
         assert tfs == expect

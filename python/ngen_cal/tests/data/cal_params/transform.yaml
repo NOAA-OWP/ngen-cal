@@ -15,9 +15,7 @@
     "evaluation_stop": "2015-12-01 23:00:00"
     "objective": "nnse"
     "target": "max"
-  "catchments": "../catchment_data.geojson"
-  "nexus": "../nexus_data.geojson"
-  "crosswalk": "../crosswalk.json"
+  "hydrofabric": "../catchment_data.geojson"
   "params":
     "NoahOWP":
     - "init": 8 # expect: 3

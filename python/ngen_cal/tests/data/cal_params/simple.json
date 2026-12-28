@@ -36,7 +36,7 @@
                                     "VV": "land_surface_wind__y_component_of_velocity"
                                 },
                                 "model_params": {
-                                    "MFSNO": 2.5
+                                    "nom::realization": 2.5
                                 }
                             }
                         },

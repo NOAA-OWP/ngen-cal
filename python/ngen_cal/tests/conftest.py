@@ -76,9 +76,8 @@ def ngen_config(realization_config, workdir) -> Ngen:
     ngen_config = {"type":"ngen",
                    "strategy":"explicit",
                    "realization": realization_config,
-                   "catchments": Path(__file__).parent/"data/catchment_data.geojson",
-                   "nexus": Path(__file__).parent/"data/nexus_data.geojson",
-                   "crosswalk": Path(__file__).parent/"data/crosswalk.json",
+                   # TODO: add gpkg HF
+                   "hydrofabric": Path(__file__).parent/"data/catchment_data.geojson",
                    "binary": "echo ngen"}
     ngen_config.update(model_params)
     ngen_config.update({"workdir": workdir})
