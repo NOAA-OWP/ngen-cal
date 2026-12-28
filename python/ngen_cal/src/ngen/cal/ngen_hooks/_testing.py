@@ -41,7 +41,7 @@ class NgenCalZeroObs:
         simulation_interval: pd.Timedelta,
     ) -> pd.Series:
         ds = _zero_timeseries(start_time, end_time, simulation_interval)
-        ds = ds.rename("obs")
+        ds = ds.rename("obs_flow")
         return ds
 
 
@@ -69,7 +69,7 @@ class NgenCalZeroSim:
                 end_time = eval_options.evaluation_stop
 
         ds = _zero_timeseries(start_time, end_time, simulation_interval)
-        ds = ds.rename("sim")
+        ds = ds.rename("sim_flow")
         self.ds = ds
 
     @hookimpl(tryfirst=True)
