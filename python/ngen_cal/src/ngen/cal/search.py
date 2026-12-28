@@ -22,42 +22,6 @@ managed by a calibration agent.
 """
 __iteration_counter = 0
 
-def _objective_func(simulated_hydrograph, observed_hydrograph, objective, eval_range: tuple[datetime, datetime] | None = None):
-    df = pd.merge(simulated_hydrograph, observed_hydrograph, left_index=True, right_index=True)
-    if eval_range:
-        df = df.loc[eval_range[0]:eval_range[1]]
-    if df.empty:
-        print("WARNING: Cannot compute objective function, do time indicies align?")
-        if eval_range:
-            print(f"\teval range: [{eval_range[0]!s} : {eval_range[1]!s}]")
-        print(f"\tsim interval: [{simulated_hydrograph.index.min()!s} : {simulated_hydrograph.index.max()!s}]")
-        print(f"\tobs interval: [{observed_hydrograph.index.min()!s} : {observed_hydrograph.index.max()!s}]")
-    #Evaluate custom objective function providing simulated, observed series
-    return objective(df['obs_flow'], df['sim_flow'])
-
-def _execute(meta: Agent):
-    """
-        Execute a model run defined by the calibration meta cmd
-    """
-    if meta.job.log_file is None:
-        subprocess.check_call(meta.cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, shell=True, cwd=meta.job.workdir)
-    else:
-        with open(meta.job.log_file, 'a+') as log_file:
-            subprocess.check_call(meta.cmd, stdout=log_file, stderr=log_file, shell=True, cwd=meta.job.workdir)
-
-def _evaluate(i: int, calibration_object: Evaluatable, info=False) -> float:
-    """
-        Performs the evaluation logic of a calibration step
-    """
-
-    #read output and calculate objective_func
-    score =  _objective_func(calibration_object.output, calibration_object.observed, calibration_object.objective, calibration_object.evaluation_range)
-    #update meta info based on latest score and write some log files
-    calibration_object.update(i, score, log=True)
-    if info:
-        print(f"Current score {score}\nBest score {calibration_object.best_score}")
-        print(f"Best parameters at iteration {calibration_object.best_params}")
-    return score
 
 def dds_update(iteration: int, inclusion_probability: float, calibration_object: Adjustable, agent: Agent):
     """_summary_
@@ -133,9 +97,6 @@ def dds(start_iteration: int, iterations: int,  calibration_object: Evaluatable,
             #Need initial states  (iteration 0) to start DDS loop
             print(f"Running {agent.cmd} to produce initial simulation")
             agent.update_config(start_iteration, calibration_object.df[[str(start_iteration), 'param', 'model']], calibration_object.id)
-            _execute(agent)
-        with pushd(agent.job.workdir):
-            _evaluate(0, calibration_object, info=True)
         calibration_object.check_point(0, agent.job)
         start_iteration += 1
 
@@ -145,9 +106,6 @@ def dds(start_iteration: int, iterations: int,  calibration_object: Evaluatable,
         dds_update(i, inclusion_probability, calibration_object, agent)
         #Run cmd Again...
         print(f"Running {agent.cmd} for iteration {i}")
-        _execute(agent)
-        with pushd(agent.job.workdir):
-            _evaluate(i, calibration_object, info=True)
         calibration_object.check_point(i, agent.job)
 
 def dds_set(start_iteration: int, iterations: int, agent: Agent):
@@ -199,10 +157,6 @@ def dds_set(start_iteration: int, iterations: int, agent: Agent):
                     #Need initial states  (iteration 0) to start DDS loop
                     print(f"Running {agent.cmd} to produce initial simulation")
                     exec = True
-            if exec:
-                _execute(agent)
-            with pushd(agent.job.workdir):
-                _evaluate(0, calibration_set, info=True)
             calibration_set.check_point(0, agent.job)
             start_iteration += 1
 
@@ -213,9 +167,6 @@ def dds_set(start_iteration: int, iterations: int, agent: Agent):
                 dds_update(i, inclusion_probability, calibration_object, agent)
             #Run cmd Again...
             print(f"Running {agent.cmd} for iteration {i}")
-            _execute(agent)
-            with pushd(agent.job.workdir):
-                _evaluate(i, calibration_set, info=True)
             calibration_set.check_point(i, agent.job)
 
 def compute(calibration_object, iteration, input) -> float:
@@ -228,8 +179,6 @@ def compute(calibration_object, iteration, input) -> float:
     #print(calibration_object.df[str(iteration)])
     with pushd(agent.job.workdir):
         agent.update_config(iteration, calibration_object.df[[str(iteration), 'param', 'model']], calibration_object.id)
-        _execute(agent)
-        cost = _evaluate(iteration, calibration_object)
         calibration_object.check_point(iteration, agent.job)
         #cost = _objective_func(calibration_object.output, calibration_object.observed, calibration_object.objective, calibration_object.evaluation_range)
     return cost
