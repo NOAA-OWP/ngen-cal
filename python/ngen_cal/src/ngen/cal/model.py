@@ -45,121 +45,10 @@ class Configurable(ABC):
         pass
 
 class EvaluationOptions(BaseModel):
-    """
-        A data class holding evaluation parameters
-    """
-    #Optional, but co-dependent, see @_validate_start_stop_both_or_neither_exist for validation logic
     evaluation_start: Optional[datetime]
     evaluation_stop: Optional[datetime]
-    _eval_range: Tuple[datetime, datetime] = None
-    """
-        Optional objective function selector
-        TODO allow for additional kwargs to be supplied to these functions?
-        Document that all functions must take obs, sim args
-    """
-    objective: Optional[Union[Objective, PyObject]] = Objective.custom
-    target: Union[Literal['min'], Literal['max'], float] = 'min'
-    _best_score: float
-    _best_params_iteration: str = '0'
-    id: Optional[str]
-    _param_log_file: Path
-    _objective_log_file: Path
-
-    class Config:
-        """Override configuration for pydantic BaseModel
-        """
-        underscore_attrs_are_private = True
-        use_enum_values = False #if true, then objective turns into a str, and things blow up
-
-    def __init__(self, **kwargs):
-        """
-
-        """
-        self._param_log_file = kwargs.pop('param_log_file', Path('best_params.txt'))
-        self._objective_log_file = kwargs.pop('objective_log_file', Path('objective_log.txt'))
-        super().__init__(**kwargs)
-        if self.evaluation_start and self.evaluation_stop:
-            self._eval_range = (self.evaluation_start, self.evaluation_stop)
-        else: #TODO figure out open/close range???
-            self._eval_range=None
-        if self.target == 'max':
-            self._best_score = float('-inf')
-        else: #must be min or value, either way this works
-            self._best_score = float('inf')
-        self._best_params_iteration = '0' #String representation of interger iteration
-
-    def update(self, i: int, score: float, log: bool) -> None:
-        """Update the meta state for iteration `i` having score `score`
-           logs objective information if log=True
-
-        Args:
-            i (int): iteration index to set score at
-            score (float): score value to save
-            log (bool): writes objective information to log file if True
-        """
-        #TODO store current_score and current_iteration?
-        if self.target == 'min':
-            if score <= self._best_score:
-                self._best_params_iteration = str(i)
-                self._best_score = score
-        elif self.target == 'max':
-            if score >= self._best_score:
-                self._best_params_iteration = str(i)
-                self._best_score = score
-        else: #target is a specific value
-            if abs( score - self.target ) <= abs(self._best_score - self.target):
-                self._best_params_iteration = str(i)
-                self._best_score = score
-        if log:
-            self.write_param_log_file(i)
-            self.write_objective_log_file(i, score)
-
-    def write_objective_log_file(self, i, score):
-        with open(self.objective_log_file, 'a+') as log_file:
-            log_file.write(f'{i}, ')
-            log_file.write(f'{score}\n')
-
-    def write_param_log_file(self, i):
-        with open(self.param_log_file, 'w+') as log_file:
-            log_file.write(f'{i}\n')
-            log_file.write(f'{self.best_params}\n')
-            log_file.write(f'{self.best_score}\n')
-
-    @property
-    def best_score(self) -> float:
-        """
-            Best score known to the current calibration
-        """
-        return self._best_score
-
-    @property
-    def best_params(self) -> str:
-        """
-            The integer iteration that contains the best parameter values, as a string
-        """
-        return self._best_params_iteration
-
-    @property
-    def param_log_file(self) -> Path:
-        """
-            The path to the best parameter log file
-        """
-        if self.id is None:
-            prefix = ""
-        else:
-            prefix = f"{self.id}_"
-        return Path(self._param_log_file.parent, prefix + self._param_log_file.stem + self._param_log_file.suffix)
-
-    @property
-    def objective_log_file(self) -> Path:
-        """
-            The path to the best parameter log file
-        """
-        if self.id is None:
-            prefix = ""
-        else:
-            prefix = f"{self.id}_"
-        return Path(self._objective_log_file.parent, prefix + self._objective_log_file.stem + self._objective_log_file.suffix)
+    objective: Union[Objective, PyObject] = Objective.custom
+    target: Union[Literal['min'], Literal['max']] = 'min'
 
     @root_validator()
     def _validate_start_stop_both_or_neither_exist(cls, values):
@@ -181,13 +70,6 @@ class EvaluationOptions(BaseModel):
             print("Objective cannot be none -- setting default objective")
             value = Objective.custom
         return value
-
-    def read_param_log_file(self):
-        with open(self.param_log_file) as log_file:
-            iteration = int(log_file.readline())
-            best_params = int(log_file.readline())
-            best_score = float(log_file.readline())
-        return iteration, best_params, best_score
 
     def restart(self) -> int:
         """
