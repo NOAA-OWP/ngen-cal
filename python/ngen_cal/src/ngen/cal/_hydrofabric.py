@@ -3,6 +3,7 @@ from __future__ import annotations
 import dataclasses
 import enum
 import pathlib
+import typing
 
 import geopandas as gpd
 import hypy
@@ -31,6 +32,42 @@ class HydroFabric:
     divides: gpd.GeoDataFrame
     flowpaths: gpd.GeoDataFrame
     crosswalk: pd.Series
+
+
+def find_eval_feature(
+    hydrofabric: pathlib.Path,
+    eval_feature: str | None,
+) -> hypy.Nexus:
+    def ids(nexuses: typing.Iterable[hypy.Nexus]) -> str:
+        return ", ".join(str(nexus.id) for nexus in nexuses)
+
+    hf = read_hydrofabric(hydrofabric)
+
+    gauged = build_gauged_hyfeatures_nexuses(hf)
+    if not gauged:
+        raise ValueError(f"no gauged nexuses found in hydrofabric {hydrofabric}")
+
+    if not eval_feature:
+        if len(gauged) > 1:
+            raise ValueError(
+                f"hydrofabric {hydrofabric} has {len(gauged)} gauged nexuses, "
+                "but only one can be evaluated. "
+                f"set eval_feature to one of: {ids(gauged)}"
+            )
+        return gauged.pop()
+
+    candidates = find_eval_candidates(eval_feature, gauged)
+    if not candidates:
+        raise ValueError(
+            f"eval_feature {eval_feature!r} does not match a gauged nexus in "
+            f"hydrofabric {hydrofabric}. gauged nexuses: {ids(gauged)}"
+        )
+    if len(candidates) > 1:
+        raise ValueError(
+            f"eval_feature {eval_feature!r} matches {len(candidates)} gauged "
+            f"nexuses ({ids(candidates)}), but it must match exactly one"
+        )
+    return candidates.pop()
 
 
 def build_gauged_hyfeatures_nexuses(hf: HydroFabric) -> list[hypy.Nexus]:
