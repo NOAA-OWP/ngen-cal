@@ -1,6 +1,5 @@
 from __future__ import annotations #for pydnaitc
 
-import logging
 import os
 
 #Typing, datamodel
@@ -8,7 +7,7 @@ from pydantic import env_settings
 from pydantic import Field, DirectoryPath, validator, BaseSettings, BaseModel
 from pathlib import Path
 from typing_extensions import Literal
-from typing import Any, Dict, Optional, List, Union, Final
+from typing import Any, Dict, Optional, List, Union
 from types import ModuleType, FunctionType
 
 #local components for composing configuration

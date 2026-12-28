@@ -3,11 +3,8 @@ from __future__ import annotations
 from pathlib import Path
 from tempfile import mkdtemp
 from datetime import datetime
-from typing import TYPE_CHECKING
 from shutil import rmtree
 
-if TYPE_CHECKING:
-    from pathlib import Path
 
 class JobMeta:
     """

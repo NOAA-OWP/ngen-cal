@@ -1,32 +1,12 @@
 from __future__ import annotations
 
-from contextlib import contextmanager
-from os import getcwd, chdir
 from typing import Callable, TYPE_CHECKING
 from types import ModuleType
 from pydantic import errors as pydantic_errors
 from pydantic.validators import str_validator
 if TYPE_CHECKING:
-    from pathlib import Path
     from typing import Any
     from pydantic.typing import CallableGenerator
-
-@contextmanager
-def pushd(path: Path) -> None:
-    """Change working directory to `path` for duration of the context
-
-    Args:
-        path (Path): path to cd to
-    """
-    #save current working dir
-    cwd = getcwd()
-    #change to new path
-    chdir(path)
-    try:
-        yield #yield context
-    finally:
-        #when finished, return to original working dir
-        chdir(cwd)
 
 def import_from_string(path: str) -> Any:
     """Import an object or module from a string."""
