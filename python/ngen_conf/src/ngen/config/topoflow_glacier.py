@@ -13,4 +13,3 @@ class TopoflowGlacier(BMIPython):
         "land_surface_water__runoff_volume_flux"
     ] = "land_surface_water__runoff_volume_flux"
     model_name: Literal["Topoflow_Glacier"] = Field("Topoflow_Glacier", alias="model_type_name")
-
